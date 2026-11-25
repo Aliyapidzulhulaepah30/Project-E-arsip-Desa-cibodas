@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# E-ARSIP — Sistem Arsip Kelurahan
 
-## Getting Started
+Aplikasi Next.js 16 + Supabase untuk registrasi surat (Modul A) dan pengarsipan
+fisik/digital (Modul B).
 
-First, run the development server:
+- Modul A: `/modul-a` — registrasi, kelengkapan, dan verifikasi surat.
+- Modul B: `/modul-b` — antrean arsip, map/sekat, barcode, berkas digital, dan
+  pencarian arsip.
+
+## Menjalankan proyek
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buat `.env.local` di root berisi kredensial project Supabase:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```env
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Jangan pernah memakai service role key di sisi klien. Detail skema dan RLS ada
+di [`supabase/SCHEMA_NOTES.md`](supabase/SCHEMA_NOTES.md).
 
-## Learn More
+Perintah pemeriksaan:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Modul 2 — Panduan singkat
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 1. Membuat sekat tahunan
 
-## Deploy on Vercel
+Buka **Map & Sekat** (`/modul-b/lokasi`) lalu klik **Buat map tahun…** dan pilih
+tahun. Sistem membuat 24 sekat sekaligus: 12 Surat Masuk (`MSK-YYYY-MM`) dan 12
+Surat Keluar (`KLR-YYYY-MM`). Prosesnya idempoten — menjalankan lagi untuk tahun
+yang sama tidak membuat duplikat.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 2. Cetak label sekat
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Dari **Map & Sekat**, buka **Cetak Label** (`/modul-b/lokasi/cetak`) atau langsung
+`/modul-b/lokasi/cetak?tahun=2026&jenis=masuk` (`jenis` dapat bernilai `masuk`,
+`keluar`, atau `semua`). Label berisi barcode Code 128, kode sekat, jenis map,
+dan bulan. Cetak di kertas A4 dengan skala 100% (jangan *fit to page*) agar
+barcode tetap terbaca.
+
+### 3. Mengarsipkan surat
+
+1. Pastikan surat sudah **terverifikasi** di Modul A.
+2. Buka **Antrean Arsip** (`/modul-b/arsipkan`), pilih surat.
+3. Pilih sekat tujuan (jenis map, tahun, bulan) dan opsional unggah berkas PDF,
+   JPG, atau PNG maksimal 10 MB.
+4. Simpan. Surat pindah dari antrean ke **Daftar Arsip** dan aktivitasnya
+   tercatat di riwayat.
+
+Label sekat dapat dipindai lewat **Scan / Cari** (`/modul-b/scan`) untuk membuka
+isi sekat. Detail surat (`/modul-b/arsip/[id]`) menampilkan data registrasi,
+lokasi, berkas, riwayat, serta aksi Pindah, Pinjam/Kembali, dan Tandai hilang.
+
+### 4. Mencari surat
+
+- **Scan / Cari**: arahkan scanner USB/kamera ke barcode sekat, atau ketik kode
+  sekat, nomor register, nomor surat, nama, atau NIK. Kode sekat membuka halaman
+  sekat; nomor register yang cocok persis membuka detail surat; teks lain
+  menampilkan daftar hasil pencarian.
+- **Daftar Arsip** (`/modul-b/arsip`): filter jenis surat, jenis map, tahun,
+  bulan, status arsip, dan pencarian teks (nomor register, nomor surat, nama,
+  NIK).
+
+Pencarian nama/NIK dilakukan di klien karena datanya tersebar di 12 tabel detail.
+Bila jumlah surat melewati sekitar 2.000 baris, pindahkan pencarian ke view/RPC
+server-side (tercatat di backlog `task.md`).
+
+### 5. Berkas digital
+
+Berkas diunggah langsung dari browser ke bucket privat `arsip-dokumen`; server
+hanya mencatat metadata di `document_files`. Melihat/mengunduh memakai signed
+URL 10 menit. Menghapus berkas hanya untuk admin, dan berkas utama otomatis
+digeser ke berkas berikutnya bila dihapus.

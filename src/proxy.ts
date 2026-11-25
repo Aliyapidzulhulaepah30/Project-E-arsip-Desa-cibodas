@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({
     request: {
       headers: request.headers,
@@ -37,7 +37,12 @@ export async function middleware(request: NextRequest) {
 
   const isLoginPage = request.nextUrl.pathname === '/login'
 
-  if (!user && !isLoginPage && request.nextUrl.pathname.startsWith('/modul-a')) {
+  // /modul-a dan /modul-b sama-sama wajib login.
+  const butuhLogin =
+    request.nextUrl.pathname.startsWith('/modul-a') ||
+    request.nextUrl.pathname.startsWith('/modul-b')
+
+  if (!user && !isLoginPage && butuhLogin) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 

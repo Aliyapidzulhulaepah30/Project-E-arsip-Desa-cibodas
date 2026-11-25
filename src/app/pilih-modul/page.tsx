@@ -264,8 +264,8 @@ export default function HomePage() {
 
 
                   <p className="max-w-xl text-sm leading-6 text-slate-500">
-                    Pendataan penduduk, verifikasi berkas,
-                    dan layanan permohonan warga.
+                    Pengarsipan surat, scan barcode map/sekat,
+                    dan penyimpanan berkas digital.
                   </p>
 
                 </div>
@@ -346,28 +346,6 @@ export default function HomePage() {
       </footer>
 
     </main>
-  )
-}
-
-
-/* =========================================================
-   ICON FOLDER
-   ========================================================= */
-
-function FolderIcon() {
-  return (
-    <svg
-      width="21"
-      height="21"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3.5 6.8C3.5 5.81 4.31 5 5.3 5H9L11 7H18.7C19.69 7 20.5 7.81 20.5 8.8V17.2C20.5 18.19 19.69 19 18.7 19H5.3C4.31 19 3.5 18.19 3.5 17.2V6.8Z"
-        fill="currentColor"
-      />
-    </svg>
   )
 }
 

@@ -1,5 +1,7 @@
 // Tipe data yang mencerminkan skema ASLI di Supabase (dibuat tim Modul B),
 // bukan skema hasil rancangan sebelumnya. Kalau skema berubah, sesuaikan lagi.
+// Tipe milik Modul 2 (pengarsipan): `locations` dan `document_files` dibuat oleh
+// `supabase/modul-b.sql`, jadi tipenya ada di bawah setelah tipe Modul 1.
 
 export type RegistrationStatus = 'belum_lengkap' | 'lengkap' | 'terverifikasi'
 export type ArchiveStatus = 'tersedia' | 'dipinjam' | 'hilang' // milik Modul B, hanya ditampilkan
@@ -36,5 +38,34 @@ export type DocumentLog = {
   action: DocumentLogAction
   description: string | null
   performed_by: string | null
+  created_at: string
+}
+
+// --- Modul 2: Pengarsipan ----------------------------------------------------
+
+export type JenisMap = 'masuk' | 'keluar'
+
+export type Lokasi = {
+  id: string
+  kode: string            // 'MSK-2026-03'
+  jenis_map: JenisMap
+  tahun: number
+  bulan: number           // 1..12
+  lemari: string | null
+  catatan: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type DocumentFile = {
+  id: string
+  document_id: string
+  storage_path: string
+  file_name: string
+  mime_type: string | null
+  size_bytes: number | null
+  is_primary: boolean
+  uploaded_by: string | null
   created_at: string
 }

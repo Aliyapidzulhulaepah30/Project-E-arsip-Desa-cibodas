@@ -126,6 +126,25 @@ export async function hapusDokumen(formData: FormData) {
   const id = formData.get('id') as string
   const detailTable = formData.get('detail_table') as string
 
+  // T-8.4 (Modul B): kumpulkan path berkas digital dulu agar objek di bucket
+  // privat tidak tertinggal setelah dokumen dihapus.
+  const { data: dataBerkas, error: galatBerkas } = await supabase
+    .from('document_files')
+    .select('storage_path')
+    .eq('document_id', id)
+
+  if (galatBerkas) {
+    console.error('Gagal mengambil berkas dokumen:', galatBerkas.message)
+  }
+
+  const pathBerkas = Array.from(
+    new Set(
+      (dataBerkas ?? [])
+        .map((berkas) => berkas.storage_path)
+        .filter((path): path is string => Boolean(path))
+    )
+  )
+
   // Hapus log & detail dulu supaya tidak kena constraint FK, baru header.
   await supabase.from('document_logs').delete().eq('document_id', id)
   if (detailTable) await supabase.from(detailTable).delete().eq('document_id', id)
@@ -133,6 +152,18 @@ export async function hapusDokumen(formData: FormData) {
   const { error } = await supabase.from('documents').delete().eq('id', id)
   if (error) {
     console.error('Gagal menghapus dokumen:', error.message)
+  } else if (pathBerkas.length > 0) {
+    // Baru hapus objek setelah baris dokumen benar-benar terhapus.
+    const { error: galatStorage } = await supabase.storage
+      .from('arsip-dokumen')
+      .remove(pathBerkas)
+
+    if (galatStorage) {
+      console.error(
+        'Gagal menghapus berkas dokumen dari storage:',
+        galatStorage.message
+      )
+    }
   }
 
   revalidatePath('/modul-a/registrasi/data')

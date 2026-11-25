@@ -4,95 +4,157 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import {
-  LayoutDashboard,
-  FileText,
-  PlusCircle,
-  FolderArchive,
-  User,
-  LogOut,
-  Menu,
+import type { LucideIcon } from 'lucide-react'
+import { 
+  LayoutDashboard, 
+  FileText, 
+  PlusCircle, 
+  FolderArchive, 
+  User, 
+  LogOut, 
+  Menu, 
   X,
+  Building2,
   ChevronRight,
-  ArrowRight,
-  ArrowLeft
+  ScanBarcode,
+  Inbox,
+  Archive,
+  Map,
+  Printer
 } from 'lucide-react'
-import { FeedbackProvider, useFeedback } from '@/components/ui/Feedback'
-import { logout } from '@/app/logout/actions'
+import { logout } from '@/app/modul-a/akun/actions'
 
-// Logo desa (public/logo.png). Paling bagus bila latar logonya transparan.
-function LogoDesa({ size }: { size: number }) {
-  return (
-    <Image
-      src="/logo.png"
-      alt="Logo Kabupaten Bandung Barat"
-      width={size}
-      height={size}
-      priority
-      style={{ width: size, height: size }}
-      className="shrink-0 object-contain"
-    />
-  )
+export type NavItem = {
+  name: string
+  href: string
+  icon: LucideIcon
 }
 
-type ModulKode = 'A' | 'B'
+export type NavGroup = {
+  group: string
+  items: NavItem[]
+}
+
+export type AppAccent = 'blue' | 'emerald'
 
 interface AppShellProps {
   children: React.ReactNode
   userEmail?: string
-  /** Modul yang sedang dibuka; menentukan menu sidebar. Default: A */
-  modul?: ModulKode
+  /** Menu sidebar. Bawaannya menu Modul A atau B sesuai `accent`. */
+  navigation?: NavGroup[]
+  /** Warna aksen sidebar. 'blue' = Modul A (bawaan), 'emerald' = Modul B. */
+  accent?: AppAccent
+  /** Label modul di bawah nama desa, mis. 'Modul Registrasi'. */
+  brandLabel?: string
+  /** Teks kecil di header mobile. Bawaannya subjudul Modul A. */
+  brandSubtitle?: string
+  /** Jumlah surat menunggu diarsipkan; tampil sebagai badge di menu Antrean Arsip. */
+  antreanCount?: number
 }
 
-// Daftar modul untuk tombol "Ganti Modul"
-const MODUL_LIST: { kode: ModulKode; nama: string; href: string; label: string }[] = [
-  { kode: 'A', nama: 'Administrasi', href: '/modul-a', label: 'Modul Registrasi' },
-  { kode: 'B', nama: 'Pelayanan', href: '/modul-b', label: 'Modul Pelayanan' },
+// Menu Navigasi Modul A (Registrasi Surat) — nilai bawaan AppShell jika accent="blue".
+const NAVIGASI_MODUL_A: NavGroup[] = [
+  {
+    group: 'UTAMA',
+    items: [
+      { name: 'Dashboard', href: '/modul-a', icon: LayoutDashboard }
+    ]
+  },
+  {
+    group: 'REGISTRASI',
+    items: [
+      { name: 'Data Surat', href: '/modul-a/registrasi/data', icon: FileText },
+      { name: 'Registrasi Baru', href: '/modul-a/registrasi/baru', icon: PlusCircle }
+    ]
+  },
+  {
+    group: 'MASTER DATA',
+    items: [
+      { name: 'Jenis Surat', href: '/modul-a/master/jenis-surat', icon: FolderArchive }
+    ]
+  },
+  {
+    group: 'PENGATURAN',
+    items: [
+      { name: 'Profil Akun', href: '/modul-a/akun', icon: User }
+    ]
+  }
 ]
 
-// Menu sidebar per modul
-const MENU: Record<ModulKode, { group: string; items: { name: string; href: string; icon: typeof User }[] }[]> = {
-  A: [
-    { group: 'UTAMA', items: [{ name: 'Dashboard', href: '/modul-a', icon: LayoutDashboard }] },
-    {
-      group: 'REGISTRASI',
-      items: [
-        { name: 'Data Surat', href: '/modul-a/registrasi/data', icon: FileText },
-        { name: 'Registrasi Baru', href: '/modul-a/registrasi/baru', icon: PlusCircle },
-      ],
-    },
-    { group: 'MASTER DATA', items: [{ name: 'Jenis Surat', href: '/modul-a/master/jenis-surat', icon: FolderArchive }] },
-    { group: 'PENGATURAN', items: [{ name: 'Profil Akun', href: '/modul-a/akun', icon: User }] },
-  ],
-  B: [{ group: 'UTAMA', items: [{ name: 'Dashboard', href: '/modul-b', icon: LayoutDashboard }] }],
+// Menu Navigasi Modul B (Pengarsipan Surat) — nilai bawaan AppShell jika accent="emerald".
+const NAVIGASI_MODUL_B: NavGroup[] = [
+  {
+    group: 'UTAMA',
+    items: [
+      { name: 'Dashboard', href: '/modul-b', icon: LayoutDashboard },
+      { name: 'Scan / Cari', href: '/modul-b/scan', icon: ScanBarcode },
+    ],
+  },
+  {
+    group: 'PENGARSIPAN',
+    items: [
+      { name: 'Antrean Arsip', href: '/modul-b/arsipkan', icon: Inbox },
+      { name: 'Daftar Arsip', href: '/modul-b/arsip', icon: Archive },
+    ],
+  },
+  {
+    group: 'LOKASI & BARCODE',
+    items: [
+      { name: 'Map & Sekat', href: '/modul-b/lokasi', icon: Map },
+      { name: 'Cetak Label', href: '/modul-b/lokasi/cetak', icon: Printer },
+    ],
+  },
+  {
+    group: 'PENGATURAN',
+    items: [
+      { name: 'Profil Akun', href: '/modul-a/akun', icon: User },
+    ],
+  },
+]
+
+// Kelas Tailwind ditulis lengkap (bukan interpolasi) supaya ikut ter-compile.
+const ACCENT: Record<AppAccent, { logo: string; chip: string; active: string; avatar: string }> = {
+  blue: {
+    logo: 'bg-blue-600 shadow-blue-900/50',
+    chip: 'text-blue-400',
+    active: 'bg-blue-600 text-white shadow-sm',
+    avatar: 'text-blue-400',
+  },
+  emerald: {
+    logo: 'bg-emerald-600 shadow-emerald-900/50',
+    chip: 'text-emerald-400',
+    active: 'bg-emerald-600 text-white shadow-sm',
+    avatar: 'text-emerald-400',
+  },
 }
 
-export default function AppShell(props: AppShellProps) {
-  return (
-    <FeedbackProvider>
-      <ShellInner {...props} />
-    </FeedbackProvider>
-  )
-}
-
-function ShellInner({ children, userEmail = 'staf@cibodas.desa.id', modul = 'A' }: AppShellProps) {
-  const { confirm } = useFeedback()
+export default function AppShell({
+  children,
+  userEmail = 'staf@cibodas.desa.id',
+  navigation,
+  accent = 'blue',
+  brandLabel,
+  brandSubtitle,
+  antreanCount = 0,
+}: AppShellProps) {
   const pathname = usePathname()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-
-  const navigationMenu = MENU[modul]
-  const modulAktif = MODUL_LIST.find((m) => m.kode === modul) ?? MODUL_LIST[0]
-  const modulLain = MODUL_LIST.find((m) => m.kode !== modul) ?? MODUL_LIST[1]
+  const warna = ACCENT[accent]
+  const daftarNavigasi = navigation ?? (accent === 'emerald' ? NAVIGASI_MODUL_B : NAVIGASI_MODUL_A)
+  const labelAktif = brandLabel ?? (accent === 'emerald' ? 'Pengarsipan Surat' : 'Modul Registrasi')
+  const subjudulAktif = brandSubtitle ?? (accent === 'emerald' ? 'Sistem Pengarsipan Surat' : 'Sistem Registrasi Surat')
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
       {/* Sidebar Mobile Navigation Bar */}
-      <div className="md:hidden bg-gradient-to-r from-brand-900 to-brand-800 text-white p-4 flex items-center justify-between border-b border-white/10">
-        <div className="flex items-center gap-2.5">
-          <LogoDesa size={34} />
+      <div className="md:hidden print:hidden bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
+        <div className="flex items-center gap-2">
+          <div className={`p-1.5 rounded-lg ${warna.logo}`}>
+            <Building2 className="w-5 h-5 text-white" />
+          </div>
           <div>
             <h2 className="font-bold text-sm tracking-tight">Desa Cibodas</h2>
-            <p className="text-[10px] text-white/60">{modulAktif.label}</p>
+            <p className="text-[10px] text-slate-400">{subjudulAktif}</p>
           </div>
         </div>
         <button
@@ -105,25 +167,27 @@ function ShellInner({ children, userEmail = 'staf@cibodas.desa.id', modul = 'A' 
 
       {/* Desktop Sidebar (Professional Dark Slate) */}
       <aside
-        className={`fixed md:sticky top-0 z-40 h-screen w-64 bg-gradient-to-b from-brand-900 via-brand-800 to-slate-600 text-white/80 flex flex-col justify-between border-r border-white/10 transition-all duration-300 ${
+        className={`fixed md:sticky print:hidden top-0 z-40 h-screen w-64 bg-slate-900 text-slate-300 flex flex-col justify-between border-r border-slate-800 transition-all duration-300 ${
           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         <div className="p-5">
           {/* Header Brand */}
-          <div className="flex items-center gap-3 pb-6 border-b border-white/10">
-            <LogoDesa size={50} />
+          <div className="flex items-center gap-3 pb-6 border-b border-slate-800">
+            <div className={`p-2 rounded-xl text-white shadow-md ${warna.logo}`}>
+              <Building2 className="w-6 h-6" />
+            </div>
             <div>
               <h2 className="font-bold text-white text-base tracking-tight">Desa Cibodas</h2>
-              <span className="text-[11px] font-medium bg-white/10 text-sky-200 px-2 py-0.5 rounded-full border border-white/15">
-                {modulAktif.label}
+              <span className={`text-[11px] font-medium bg-slate-800 px-2 py-0.5 rounded-full border border-slate-700 ${warna.chip}`}>
+                {labelAktif}
               </span>
             </div>
           </div>
 
           {/* Group Menu Navigation */}
-          <nav className="mt-6 space-y-6 overflow-y-auto max-h-[calc(100vh-320px)]">
-            {navigationMenu.map((group, groupIdx) => (
+          <nav className="mt-6 space-y-6 overflow-y-auto max-h-[calc(100vh-220px)]">
+            {daftarNavigasi.map((group, groupIdx) => (
               <div key={groupIdx} className="space-y-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/45 px-3">
                   {group.group}
@@ -140,15 +204,29 @@ function ShellInner({ children, userEmail = 'staf@cibodas.desa.id', modul = 'A' 
                         onClick={() => setIsMobileMenuOpen(false)}
                         className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all ${
                           isActive
-                            ? 'bg-blue-600 text-white shadow-sm'
-                            : 'text-white/70 hover:text-white hover:bg-white/10'
+                            ? warna.active
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                         }`}
                       >
                         <div className="flex items-center gap-3">
                           <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-white/60'}`} />
                           <span>{item.name}</span>
                         </div>
-                        {isActive && <ChevronRight className="w-3.5 h-3.5 text-white/80" />}
+                        <div className="flex items-center gap-2">
+                          {item.href === '/modul-b/arsipkan' && antreanCount > 0 && (
+                            <span
+                              title={`${antreanCount} surat menunggu diarsipkan`}
+                              className={`inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold ${
+                                isActive
+                                  ? 'bg-white text-emerald-700'
+                                  : 'bg-amber-500 text-slate-900'
+                              }`}
+                            >
+                              {antreanCount > 99 ? '99+' : antreanCount}
+                            </span>
+                          )}
+                          {isActive && <ChevronRight className="w-3.5 h-3.5 text-white/80" />}
+                        </div>
                       </Link>
                     )
                   })}
@@ -179,7 +257,7 @@ function ShellInner({ children, userEmail = 'staf@cibodas.desa.id', modul = 'A' 
         <div className="p-4 border-t border-white/10 bg-black/15">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center font-bold text-xs text-sky-200 shrink-0">
+              <div className={`w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs shrink-0 ${warna.avatar}`}>
                 {userEmail.substring(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
@@ -187,23 +265,16 @@ function ShellInner({ children, userEmail = 'staf@cibodas.desa.id', modul = 'A' 
                 <p className="text-[10px] text-white/50 truncate">Staf Pelayanan</p>
               </div>
             </div>
-            <button
-              onClick={() =>
-                confirm({
-                  title: 'Keluar dari aplikasi?',
-                  message: 'Sesi Anda akan diakhiri dan Anda perlu login kembali untuk melanjutkan.',
-                  confirmLabel: 'Ya, keluar',
-                  tone: 'primary',
-                  onConfirm: () => logout(),
-                })
-              }
-              className="p-1.5 text-white/60 hover:text-red-300 hover:bg-white/10 rounded-lg transition-colors"
-              title="Logout"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <form action={logout}>
+              <button
+                type="submit"
+                className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-lg transition-colors"
+                title="Logout"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </form>
           </div>
-        </div>
         </div>
       </aside>
 
