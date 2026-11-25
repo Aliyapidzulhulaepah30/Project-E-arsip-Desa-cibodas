@@ -8,10 +8,12 @@ import {
   ArrowRight,
   BookOpen,
   Inbox,
+  LayoutDashboard,
   MapPinned,
   RefreshCw,
   ScanBarcode,
 } from 'lucide-react'
+import { PageHeader } from '@/components/layout/PageHeader'
 import type { DocumentLogAction } from '@/types/database'
 
 type DokumenLog = {
@@ -189,50 +191,47 @@ export default function DashboardModulB() {
       nilai: String(stats.belumDiarsipkan),
       keterangan: 'Terverifikasi, belum ditempatkan',
       ikon: Inbox,
-      warna: 'text-amber-600 bg-amber-50 border-amber-100',
+      warna: 'text-amber-200 border-white/15 bg-white/10',
     },
     {
       judul: 'Sudah diarsipkan',
       nilai: String(stats.sudahDiarsipkan),
       keterangan: 'Sudah punya lokasi sekat',
       ikon: Archive,
-      warna: 'text-emerald-600 bg-emerald-50 border-emerald-100',
+      warna: 'text-emerald-200 border-white/15 bg-white/10',
     },
     {
       judul: 'Dipinjam',
       nilai: String(stats.dipinjam),
       keterangan: 'Surat sedang di luar sekat',
       ikon: BookOpen,
-      warna: 'text-sky-600 bg-sky-50 border-sky-100',
+      warna: 'text-sky-200 border-white/15 bg-white/10',
     },
     {
       judul: 'Sekat terisi',
       nilai: `${stats.sekatTerisi} / ${stats.totalSekat}`,
       keterangan: 'Map berisi dari total sekat',
       ikon: MapPinned,
-      warna: 'text-slate-600 bg-slate-50 border-slate-200',
+      warna: 'text-slate-100 border-white/15 bg-white/10',
     },
   ]
 
   return (
     <div className="p-8 space-y-8 bg-slate-50 min-h-screen">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Dashboard Pengarsipan
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Ringkasan arsip surat, peminjaman, dan lokasi sekat Modul B.
-          </p>
-        </div>
-
-        <Link
-          href="/modul-b/scan"
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
-        >
-          <ScanBarcode className="w-5 h-5" /> Scan barcode
-        </Link>
-      </div>
+      <PageHeader
+        accent="emerald"
+        icon={LayoutDashboard}
+        title="Dashboard Pengarsipan"
+        description="Ringkasan arsip surat, peminjaman, dan lokasi sekat Modul B."
+        action={
+          <Link
+            href="/modul-b/scan"
+            className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800 shadow-sm transition-all hover:bg-emerald-50"
+          >
+            <ScanBarcode className="w-4 h-4" /> Scan barcode
+          </Link>
+        }
+      />
 
       {galat && (
         <div
@@ -251,30 +250,30 @@ export default function DashboardModulB() {
           return (
             <div
               key={kartu.judul}
-              className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-sm flex flex-col justify-between"
+              className="flex flex-col justify-between rounded-xl border border-emerald-900/20 bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-600 p-5 text-white shadow-md shadow-emerald-900/10 transition-transform hover:-translate-y-0.5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">{kartu.judul}</span>
+                <span className="text-xs font-semibold text-white/80">{kartu.judul}</span>
                 <div className={`p-2 rounded-lg border ${kartu.warna}`}>
                   <Ikon className="w-4 h-4" />
                 </div>
               </div>
               <div className="mt-4">
-                <div className="text-3xl font-extrabold text-slate-900 tracking-tight">
+                <div className="text-3xl font-extrabold text-white tracking-tight">
                   {memuat ? (
-                    <RefreshCw className="w-5 h-5 animate-spin text-slate-300 my-1" />
+                    <RefreshCw className="w-5 h-5 animate-spin text-white/50 my-1" />
                   ) : (
                     kartu.nilai
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">{kartu.keterangan}</p>
+                <p className="text-[11px] text-white/65 mt-1">{kartu.keterangan}</p>
               </div>
             </div>
           )
         })}
       </div>
 
-      <div className="bg-white border border-slate-200/80 rounded-xl shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-4">
           <div>
             <h2 className="font-bold text-slate-800 text-sm">Aktivitas Arsip Terbaru</h2>

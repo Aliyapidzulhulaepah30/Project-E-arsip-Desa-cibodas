@@ -221,18 +221,18 @@ export default async function DetailArsipPage({
 
   return (
     <div className="p-8 space-y-6">
-      <div>
+      <div className="rounded-2xl border border-emerald-900/20 bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-600 px-6 py-5 text-white shadow-md shadow-emerald-900/10">
         <Link
           href="/modul-b/arsip"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-emerald-700 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-white/70 hover:text-white transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Daftar Arsip
         </Link>
 
-        <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
-              <FileText className="w-6 h-6 text-emerald-600" /> Detail Arsip
+            <h1 className="text-2xl font-bold tracking-tight flex flex-wrap items-center gap-2">
+              <FileText className="w-6 h-6 text-emerald-200" /> Detail Arsip
               <span
                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badgeStatus.kelas}`}
               >
@@ -240,9 +240,9 @@ export default async function DetailArsipPage({
               </span>
             </h1>
 
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-white/70 mt-1">
               No. Register{' '}
-              <span className="font-mono font-bold text-emerald-700">
+              <span className="font-mono font-bold text-emerald-200">
                 {surat.nomor_register || '-'}
               </span>
               {surat.jenis_nama && <> · {surat.jenis_nama}</>}
@@ -260,7 +260,7 @@ export default async function DetailArsipPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
-        <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden lg:col-span-2">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)] lg:col-span-2">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-sm font-bold text-slate-900">Data registrasi</h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -323,7 +323,7 @@ export default async function DetailArsipPage({
           </dl>
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <MapPinned className="w-4 h-4 text-emerald-600" /> Lokasi arsip
@@ -401,7 +401,7 @@ export default async function DetailArsipPage({
         </section>
       </div>
 
-      <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="border-b border-slate-100 px-5 py-4 flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold text-slate-900">Berkas digital</h2>
@@ -419,7 +419,7 @@ export default async function DetailArsipPage({
         </div>
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="border-b border-slate-100 px-5 py-4 flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">

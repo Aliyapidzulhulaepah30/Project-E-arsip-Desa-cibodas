@@ -179,7 +179,7 @@ export default function HomePage() {
                     </h2>
 
                     <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-700">
-                      Administrasi
+                      Registrasi
                     </span>
 
                   </div>
@@ -205,7 +205,7 @@ export default function HomePage() {
                   </div>
 
                   <span className="text-xs text-slate-400">
-                    Pengelolaan surat & arsip
+                    Registrasi surat
                   </span>
 
                 </div>
@@ -257,7 +257,7 @@ export default function HomePage() {
                     </h2>
 
                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                      Pelayanan
+                      Pengarsipan
                     </span>
 
                   </div>
@@ -283,7 +283,7 @@ export default function HomePage() {
                   </div>
 
                   <span className="text-xs text-slate-400">
-                    Pelayanan warga
+                    Pengarsipan surat
                   </span>
 
                 </div>

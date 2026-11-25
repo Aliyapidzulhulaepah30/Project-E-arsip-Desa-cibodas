@@ -24,6 +24,7 @@ import {
   type BarisArsip,
 } from '@/lib/arsip-queries'
 import { parseKodeLokasi, labelLokasi } from '@/lib/lokasi'
+import { PageHeader } from '@/components/layout/PageHeader'
 import type { ArchiveStatus } from '@/types/database'
 
 // Komponen BarcodeScanner dimuat secara dinamis tanpa SSR
@@ -250,7 +251,7 @@ function FormScanDanCari() {
       )}
 
       {/* Box Scan Utama */}
-      <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="p-6 sm:p-8 space-y-4">
           <form onSubmit={handleSubmit} className="space-y-3">
             <label
@@ -367,7 +368,7 @@ function FormScanDanCari() {
 
       {/* Hasil Pencarian Teks */}
       {hasilCari !== null && (
-        <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
           <div className="border-b border-slate-100 px-5 py-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Hasil Pencarian</h2>
@@ -496,18 +497,16 @@ function FormScanDanCari() {
 export default function ScanPage() {
   return (
     <div className="p-8 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <ScanBarcode className="w-6 h-6 text-emerald-600" /> Scan / Cari Arsip
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Gunakan scanner USB untuk membaca barcode sekat atau nomor register, atau ketik kata kunci pencarian.
-        </p>
-      </div>
+      <PageHeader
+        accent="emerald"
+        icon={ScanBarcode}
+        title="Scan / Cari Arsip"
+        description="Gunakan scanner USB untuk membaca barcode sekat atau nomor register, atau ketik kata kunci pencarian."
+      />
 
       <Suspense
         fallback={
-          <div className="flex items-center justify-center p-12 bg-white rounded-xl border border-slate-200">
+          <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white p-12">
             <RefreshCw className="h-6 w-6 animate-spin text-emerald-600" />
           </div>
         }

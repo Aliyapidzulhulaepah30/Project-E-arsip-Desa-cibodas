@@ -39,24 +39,24 @@ export default async function ArsipkanSuratPage({
 
   return (
     <div className="p-8 space-y-6">
-      <div>
+      <div className="rounded-2xl border border-emerald-900/20 bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-600 px-6 py-5 text-white shadow-md shadow-emerald-900/10">
         <Link
           href="/modul-b/arsipkan"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-emerald-700 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-white/70 hover:text-white transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Antrean Arsip
         </Link>
 
-        <h1 className="mt-3 text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <FilePlus className="w-6 h-6 text-emerald-600" /> Arsipkan Surat
+        <h1 className="mt-3 text-2xl font-bold tracking-tight flex items-center gap-2">
+          <FilePlus className="w-6 h-6 text-emerald-200" /> Arsipkan Surat
         </h1>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-white/70 mt-1">
           Pilih sekat tujuan, lalu simpan. Data registrasi surat tidak diubah.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-sm font-bold text-slate-900">Ringkasan surat</h2>
             <p className="text-xs text-slate-500 mt-0.5">Data dari Modul Registrasi (baca saja).</p>
@@ -113,7 +113,7 @@ export default async function ArsipkanSuratPage({
           </dl>
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-sm font-bold text-slate-900">Pilih sekat tujuan</h2>
             <p className="text-xs text-slate-500 mt-0.5">

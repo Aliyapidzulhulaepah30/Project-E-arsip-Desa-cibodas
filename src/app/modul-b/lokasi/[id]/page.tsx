@@ -85,18 +85,18 @@ export default async function DetailSekatPage({
 
   return (
     <div className="p-8 space-y-6">
-      <div>
+      <div className="rounded-2xl border border-emerald-900/20 bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-600 px-6 py-5 text-white shadow-md shadow-emerald-900/10">
         <Link
           href="/modul-b/lokasi"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-emerald-700 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-white/70 hover:text-white transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Map &amp; Sekat
         </Link>
 
         <div className="mt-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-              <MapPinned className="w-6 h-6 text-emerald-600" />
+            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
+              <MapPinned className="w-6 h-6 text-emerald-200" />
               {labelLokasi(sekat)}
               {!sekat.is_active && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
@@ -105,14 +105,14 @@ export default async function DetailSekatPage({
               )}
             </h1>
 
-            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/70">
               <span>
-                Kode <span className="font-mono font-bold text-emerald-700">{sekat.kode}</span>
+                Kode <span className="font-mono font-bold text-emerald-200">{sekat.kode}</span>
               </span>
               <span>{sekat.lemari || 'Lemari belum diisi'}</span>
             </p>
 
-            {sekat.catatan && <p className="mt-1.5 text-xs text-slate-500">{sekat.catatan}</p>}
+            {sekat.catatan && <p className="mt-1.5 text-xs text-white/70">{sekat.catatan}</p>}
           </div>
 
           <div className="flex w-full flex-col items-start gap-2.5 self-start sm:w-auto">
@@ -125,15 +125,15 @@ export default async function DetailSekatPage({
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 href={`/modul-b/lokasi/cetak?tahun=${sekat.tahun}&jenis=${sekat.jenis_map}`}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-emerald-800 hover:bg-emerald-50 rounded-lg text-xs font-semibold shadow-sm transition-all"
               >
                 <Printer className="w-4 h-4" /> Cetak label sekat ini
               </Link>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
-                Jumlah surat: <strong className="text-slate-900">{daftarSurat.length}</strong>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white">
+                Jumlah surat: <strong className="text-white">{daftarSurat.length}</strong>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
-                Dipinjam: <strong className="text-slate-900">{jumlahDipinjam}</strong>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white">
+                Dipinjam: <strong className="text-white">{jumlahDipinjam}</strong>
               </span>
             </div>
           </div>
@@ -150,7 +150,7 @@ export default async function DetailSekatPage({
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">

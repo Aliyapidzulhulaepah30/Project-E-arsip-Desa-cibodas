@@ -14,13 +14,14 @@ import {
   LogOut, 
   Menu, 
   X,
-  Building2,
   ChevronRight,
   ScanBarcode,
   Inbox,
   Archive,
   Map,
-  Printer
+  Printer,
+  ArrowLeft,
+  ArrowRight
 } from 'lucide-react'
 import { logout } from '@/app/modul-a/akun/actions'
 
@@ -143,14 +144,25 @@ export default function AppShell({
   const daftarNavigasi = navigation ?? (accent === 'emerald' ? NAVIGASI_MODUL_B : NAVIGASI_MODUL_A)
   const labelAktif = brandLabel ?? (accent === 'emerald' ? 'Pengarsipan Surat' : 'Modul Registrasi')
   const subjudulAktif = brandSubtitle ?? (accent === 'emerald' ? 'Sistem Pengarsipan Surat' : 'Sistem Registrasi Surat')
+  const diModulB = accent === 'emerald'
+  const modulTujuan = diModulB
+    ? { kode: 'A', nama: 'Registrasi Surat', href: '/modul-a' }
+    : { kode: 'B', nama: 'Pengarsipan Surat', href: '/modul-b' }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
       {/* Sidebar Mobile Navigation Bar */}
       <div className="md:hidden print:hidden bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
         <div className="flex items-center gap-2">
-          <div className={`p-1.5 rounded-lg ${warna.logo}`}>
-            <Building2 className="w-5 h-5 text-white" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm">
+            <Image
+              src="/logo.png"
+              alt="Logo Desa Cibodas"
+              width={32}
+              height={32}
+              priority
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
             <h2 className="font-bold text-sm tracking-tight">Desa Cibodas</h2>
@@ -174,8 +186,14 @@ export default function AppShell({
         <div className="p-5">
           {/* Header Brand */}
           <div className="flex items-center gap-3 pb-6 border-b border-slate-800">
-            <div className={`p-2 rounded-xl text-white shadow-md ${warna.logo}`}>
-              <Building2 className="w-6 h-6" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-md">
+              <Image
+                src="/logo.png"
+                alt="Logo Desa Cibodas"
+                width={36}
+                height={36}
+                className="h-full w-full object-contain"
+              />
             </div>
             <div>
               <h2 className="font-bold text-white text-base tracking-tight">Desa Cibodas</h2>
@@ -240,16 +258,16 @@ export default function AppShell({
           {/* Tombol pindah modul */}
           <div className="px-4 pb-4">
             <Link
-              href={modulLain.href}
+              href={modulTujuan.href}
               onClick={() => setIsMobileMenuOpen(false)}
               className="group flex w-full items-center justify-between gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-white hover:text-brand-800"
             >
-              {modul === 'B' && <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />}
+              {diModulB && <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />}
               <span className="flex-1 text-left">
                 <span className="block text-[10px] font-medium uppercase tracking-wider opacity-60">Pindah ke</span>
-                Modul {modulLain.kode} · {modulLain.nama}
+                Modul {modulTujuan.kode} · {modulTujuan.nama}
               </span>
-              {modul === 'A' && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
+              {!diModulB && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
             </Link>
           </div>
 
@@ -275,6 +293,7 @@ export default function AppShell({
               </button>
             </form>
           </div>
+        </div>
         </div>
       </aside>
 

@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { AlertCircle, ArrowLeft, Printer, RefreshCw } from 'lucide-react'
+import { AlertCircle, Printer, RefreshCw } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
+import { PageHeader } from '@/components/layout/PageHeader'
 import LabelSheet from '@/components/modul-b/LabelSheet'
 import type { LabelSekat } from '@/components/modul-b/LabelSheet'
 import type { JenisMap } from '@/types/database'
@@ -103,18 +104,13 @@ function IsiHalamanCetak() {
       <style>{`@page { size: A4 portrait; margin: 8mm; }`}</style>
 
       <div className="print:hidden">
-        <Link
-          href="/modul-b/lokasi"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-emerald-700 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" /> Map &amp; Sekat
-        </Link>
-        <h1 className="mt-3 text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-          <Printer className="w-6 h-6 text-emerald-600" /> Cetak Label
-        </h1>
-        <p className="mt-1 text-xs text-slate-500">
-          Pilih tahun dan jenis map, lalu cetak ke kertas A4 atau simpan sebagai PDF.
-        </p>
+        <PageHeader
+          accent="emerald"
+          icon={Printer}
+          breadcrumb={{ label: 'Map & Sekat', href: '/modul-b/lokasi' }}
+          title="Cetak Label"
+          description="Pilih tahun dan jenis map, lalu cetak ke kertas A4 atau simpan sebagai PDF."
+        />
       </div>
 
       {galat && (
@@ -127,7 +123,7 @@ function IsiHalamanCetak() {
         </div>
       )}
 
-      <div className="print:hidden bg-white border border-slate-200 rounded-xl shadow-sm p-5 space-y-4">
+      <div className="print:hidden overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)] p-5 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
           <div className="space-y-1.5">
             <label htmlFor="tahun-label" className="block text-xs font-semibold text-slate-700">

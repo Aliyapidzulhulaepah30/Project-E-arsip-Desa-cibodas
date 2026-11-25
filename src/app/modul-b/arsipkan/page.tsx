@@ -7,6 +7,7 @@ import { AlertCircle, Archive, CheckCircle2, Inbox, RefreshCw, Search } from 'lu
 import { createClient } from '@/utils/supabase/client'
 import { SELECT_ARSIP, petakanDaftarArsip } from '@/lib/arsip-queries'
 import type { BarisArsip } from '@/lib/arsip-queries'
+import { PageHeader } from '@/components/layout/PageHeader'
 
 function formatTanggal(tanggal: string | null) {
   if (!tanggal) return '-'
@@ -73,15 +74,12 @@ function IsiHalamanAntrean() {
 
   return (
     <div className="p-8 space-y-6">
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <Inbox className="w-6 h-6 text-emerald-600" /> Antrean Arsip
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Surat terverifikasi yang belum ditempatkan di map/sekat. Urut dari tanggal paling
-          lama.
-        </p>
-      </div>
+      <PageHeader
+        accent="emerald"
+        icon={Inbox}
+        title="Antrean Arsip"
+        description="Surat terverifikasi yang belum ditempatkan di map/sekat. Urut dari tanggal paling lama."
+      />
 
       {pesan && (
         <div
@@ -103,7 +101,7 @@ function IsiHalamanAntrean() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full sm:w-80">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

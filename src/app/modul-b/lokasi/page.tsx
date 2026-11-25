@@ -18,6 +18,7 @@ import { NAMA_BULAN } from '@/lib/lokasi'
 import DialogUbahSekat from '@/components/modul-b/DialogUbahSekat'
 import type { SekatDiubah } from '@/components/modul-b/DialogUbahSekat'
 import type { JenisMap } from '@/types/database'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { buatMapTahun } from './actions'
 
 type FilterJenis = 'semua' | JenisMap
@@ -180,24 +181,21 @@ export default function MapSekatPage() {
 
   return (
     <div className="p-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <MapIcon className="w-6 h-6 text-emerald-600" /> Map &amp; Sekat
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Satu sekat bulan = satu lokasi arsip. Kode sekat dipakai sebagai isi barcode.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => bukaDialog(tahunIni)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all self-start sm:self-auto"
-        >
-          <PlusCircle className="w-4 h-4" /> Buat map tahun…
-        </button>
-      </div>
+      <PageHeader
+        accent="emerald"
+        icon={MapIcon}
+        title="Map & Sekat"
+        description="Satu sekat bulan = satu lokasi arsip. Kode sekat dipakai sebagai isi barcode."
+        action={
+          <button
+            type="button"
+            onClick={() => bukaDialog(tahunIni)}
+            className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-emerald-800 shadow-sm transition-all hover:bg-emerald-50"
+          >
+            <PlusCircle className="w-4 h-4" /> Buat map tahun…
+          </button>
+        }
+      />
 
       {galat && (
         <div
@@ -209,7 +207,7 @@ export default function MapSekatPage() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <select

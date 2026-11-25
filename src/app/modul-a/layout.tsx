@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import AppShell from '@/components/layout/AppShell'
+import { FeedbackProvider } from '@/components/ui/Feedback'
 
 export default async function ModulALayout({
   children,
@@ -16,5 +17,9 @@ export default async function ModulALayout({
     redirect('/login')
   }
 
-  return <AppShell userEmail={user.email ?? ''}>{children}</AppShell>
+  return (
+    <AppShell userEmail={user.email ?? ''}>
+      <FeedbackProvider>{children}</FeedbackProvider>
+    </AppShell>
+  )
 }

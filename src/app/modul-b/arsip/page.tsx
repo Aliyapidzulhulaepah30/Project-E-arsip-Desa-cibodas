@@ -20,6 +20,7 @@ import {
 import type { BarisArsip } from '@/lib/arsip-queries'
 import { labelLokasi, NAMA_BULAN } from '@/lib/lokasi'
 import StatusArsipBadge from '@/components/modul-b/StatusArsipBadge'
+import { PageHeader } from '@/components/layout/PageHeader'
 import type { ArchiveStatus } from '@/types/database'
 
 function formatTanggal(tanggal: string | null) {
@@ -132,15 +133,12 @@ export default function DaftarArsipPage() {
 
   return (
     <div className="p-8 space-y-6">
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <Archive className="w-6 h-6 text-emerald-600" /> Daftar Arsip
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Surat yang sudah ditempatkan di map/sekat. Gunakan filter dan pencarian untuk
-          menemukan surat tertentu.
-        </p>
-      </div>
+      <PageHeader
+        accent="emerald"
+        icon={Archive}
+        title="Daftar Arsip"
+        description="Surat yang sudah ditempatkan di map/sekat. Gunakan filter dan pencarian untuk menemukan surat tertentu."
+      />
 
       {galat && (
         <div
@@ -152,7 +150,7 @@ export default function DaftarArsipPage() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-100 via-slate-50 to-white shadow-[0_16px_40px_-16px_rgba(15,23,42,0.18)]">
         <div className="p-4 border-b border-slate-100 bg-slate-50/50 space-y-3">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
             <div className="relative xl:col-span-2">
