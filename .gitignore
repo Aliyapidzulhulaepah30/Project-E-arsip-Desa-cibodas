@@ -1,0 +1,17 @@
+# Cache & build Next.js
+.next/
+out/
+build/
+
+# Dependencies
+node_modules/
+
+# Environment Variables (Rahasia)
+.env
+.env*.local
+
+# Cache pnpm / npm / yarn
+.pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+tsconfig.tsbuildinfo
