@@ -24,7 +24,6 @@ Modul ini mencatat surat baru dan memantau prosesnya.
 - Kelengkapan berkas dan verifikasi surat oleh staf.
 - Daftar surat, pencarian, dan edit data.
 - Rekap jumlah surat per jenis dan per status registrasi.
-- Profil akun dan ganti kata sandi.
 
 Surat yang sudah terverifikasi masuk antrean Modul B.
 
