@@ -1,11 +1,51 @@
-# E-ARSIP — Sistem Arsip Kelurahan
+# E-ARSIP — Sistem Arsip Desa Cibodas
 
-Aplikasi Next.js 16 + Supabase untuk registrasi surat (Modul A) dan pengarsipan
-fisik/digital (Modul B).
+Aplikasi web untuk mengelola surat pelayanan desa, dari pendaftaran surat sampai
+penyimpanan arsip fisik dan digital. Dibuat dengan Next.js 16 dan Supabase,
+memakai login akun staf.
 
-- Modul A: `/modul-a` — registrasi, kelengkapan, dan verifikasi surat.
-- Modul B: `/modul-b` — antrean arsip, map/sekat, barcode, berkas digital, dan
-  pencarian arsip.
+Setelah login, pengguna memilih modul di `/pilih-modul`.
+
+## Tentang aplikasi
+
+Seorang pemohon datang ke kantor desa dan meminta surat (surat keterangan,
+surat usaha, surat pindah, dan lain-lain). Staf mencatat permintaan itu di
+Modul A. Setelah surat selesai dan diverifikasi, staf memindahkan surat ke
+Modul B: surat dimasukkan ke map dan sekat rak, diberi barcode, dan berkas
+digitalnya diunggah. Dengan begitu surat mudah dicari lagi saat pemohon kembali
+atau saat petugas perlu mencarinya.
+
+## Modul A — Registrasi Surat (`/modul-a`)
+
+Modul ini mencatat surat baru dan memantau prosesnya.
+
+- Formulir pendaftaran per jenis surat, masing-masing dengan kolom isian sendiri.
+- Nomor register otomatis dan data pemohon (nama, NIK, alamat).
+- Kelengkapan berkas dan verifikasi surat oleh staf.
+- Daftar surat, pencarian, dan edit data.
+- Rekap jumlah surat per jenis dan per status registrasi.
+- Profil akun dan ganti kata sandi.
+
+Surat yang sudah terverifikasi masuk antrean Modul B.
+
+## Modul B — Pengarsipan Surat (`/modul-b`)
+
+Modul ini menyimpan surat fisik dan digital.
+
+- **Antrean Arsip**: surat terverifikasi yang belum ditempatkan.
+- **Map & Sekat**: 24 sekat per tahun (12 Surat Masuk, 12 Surat Keluar),
+  lengkap dengan cetak label barcode.
+- **Daftar Arsip**: daftar surat yang sudah diarsipkan, dengan filter jenis,
+  tahun, bulan, dan status.
+- **Scan / Cari**: cari surat lewat barcode sekat, nomor register, nomor surat,
+  nama, atau NIK.
+- **Detail surat**: lokasi sekat, berkas digital, riwayat, pindah lokasi,
+  pinjam/kembali, dan tanda hilang.
+- **Dashboard**: ringkasan jumlah surat, pinjaman, sekat terisi, dan aktivitas
+  terbaru.
+- **Khusus admin**: Kelola Akun (tambah staf, ubah peran, reset sandi) dan Backup
+  per Tahun (unduh data satu tahun sebagai ZIP berisi Excel dan berkas asli, lalu
+  kosongkan berkas tahun lama agar penyimpanan tidak penuh).
 
 ## Menjalankan proyek
 
@@ -113,12 +153,13 @@ dengan `profiles.role = 'admin'`.
 
 Tujuan backup: mengosongkan penyimpanan aplikasi bila hampir penuh karena berkas
 unggahan. Halaman **Backup per Tahun** (`/modul-b/backup`) memakai bahasa
-sederhana karena pengguna bukan staf IT. Halaman menampilkan total surat, jumlah
-berkas, ruang terpakai, lalu daftar tahun arsip urut dari terbaru. Tahun surat
-diambil dari `documents.tanggal`; bila kosong, dari `created_at`. Tiap tahun
+sederhana karena pengguna bukan staf IT. Halaman menampilkan satu baris total
+surat, jumlah berkas, dan ruang terpakai, lalu tabel rekap per tahun urut dari
+terbaru: Tahun, Surat, Berkas, Ukuran, dan tombol aksi. Tahun surat
+diambil dari `documents.tanggal`; bila kosong, dari `created_at`. Tiap baris
 punya dua tombol:
 
-- **Unduh Backup [tahun] (.zip)** (`/modul-b/backup/export?tahun=2025`). Isi ZIP:
+- **Unduh** (`/modul-b/backup/export?tahun=2025`). Isi ZIP:
   `PANDUAN.txt`, `Data Surat Tahun 2025.xlsx` (lembar `Ringkasan`,
   `Daftar Surat`, `Daftar Berkas`, `Riwayat Aktivitas`), dan semua berkas asli
   surat tahun itu di folder `berkas/<nomor surat>/`. Berkas dicari lewat
@@ -126,7 +167,7 @@ punya dua tombol:
   bertahap per berkas (metode ZIP "store", tanpa kompresi ulang) sehingga server
   tidak menampung seluruh backup di memori. Semua sel Excel disimpan sebagai teks
   agar nomor register dan tanggal tidak berubah.
-- **Hapus Berkas [tahun]** (`hapusBerkasTahun` di
+- **Hapus berkas** (`hapusBerkasTahun` di
   `src/app/modul-b/backup/actions.ts`, khusus admin, ada dialog konfirmasi).
   Menghapus objek berkas tahun itu dari bucket `arsip-dokumen` beserta baris
   `document_files`-nya, mengosongkan `documents.file_url`, dan mencatat riwayat
