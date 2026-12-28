@@ -1,7 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import { PageHeader } from '@/components/modul-a/PageHeader'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import GantiKataSandi from '@/components/akun/GantiKataSandi'
 import { User, Mail, BadgeCheck, CalendarDays, LogOut } from 'lucide-react'
 import { logout } from './actions'
 
@@ -26,7 +25,7 @@ export default async function AkunPage() {
   return (
     <div className="min-h-screen bg-slate-50 p-8">
       <div className="mx-auto max-w-2xl space-y-6">
-        <PageHeader icon={User} title="Profil Akun" description="Informasi akun staf yang sedang login dan pengaturan kata sandi." />
+        <PageHeader icon={User} title="Profil Akun" description="Informasi akun staf yang sedang login." />
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center gap-4 border-b border-slate-100 p-6">
@@ -67,7 +66,6 @@ export default async function AkunPage() {
           </form>
         </div>
 
-        <GantiKataSandi />
       </div>
     </div>
   )
