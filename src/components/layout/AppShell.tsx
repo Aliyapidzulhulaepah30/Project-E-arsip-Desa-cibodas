@@ -22,7 +22,9 @@ import {
   Printer,
   ArrowLeft,
   ArrowRight,
-  BarChart3
+  BarChart3,
+  Users,
+  DatabaseBackup
 } from 'lucide-react'
 import { logout } from '@/app/modul-a/akun/actions'
 
@@ -52,6 +54,8 @@ interface AppShellProps {
   brandSubtitle?: string
   /** Jumlah surat menunggu diarsipkan; tampil sebagai badge di menu Antrean Arsip. */
   antreanCount?: number
+  /** Tampilkan menu khusus admin Modul B (Kelola Akun & Backup Data). */
+  isAdmin?: boolean
 }
 
 // Menu Navigasi Modul A (Registrasi Surat) — nilai bawaan AppShell jika accent="blue".
@@ -85,35 +89,46 @@ const NAVIGASI_MODUL_A: NavGroup[] = [
 ]
 
 // Menu Navigasi Modul B (Pengarsipan Surat) — nilai bawaan AppShell jika accent="emerald".
-const NAVIGASI_MODUL_B: NavGroup[] = [
-  {
-    group: 'UTAMA',
-    items: [
-      { name: 'Dashboard', href: '/modul-b', icon: LayoutDashboard },
-      { name: 'Scan / Cari', href: '/modul-b/scan', icon: ScanBarcode },
-    ],
-  },
-  {
-    group: 'PENGARSIPAN',
-    items: [
-      { name: 'Antrean Arsip', href: '/modul-b/arsipkan', icon: Inbox },
-      { name: 'Daftar Arsip', href: '/modul-b/arsip', icon: Archive },
-    ],
-  },
-  {
-    group: 'LOKASI & BARCODE',
-    items: [
-      { name: 'Map & Sekat', href: '/modul-b/lokasi', icon: Map },
-      { name: 'Cetak Label', href: '/modul-b/lokasi/cetak', icon: Printer },
-    ],
-  },
-  {
-    group: 'PENGATURAN',
-    items: [
-      { name: 'Profil Akun', href: '/modul-a/akun', icon: User },
-    ],
-  },
-]
+function buatNavigasiModulB(isAdmin: boolean): NavGroup[] {
+  const pengaturan: NavItem[] = [
+    { name: 'Profil Akun', href: '/modul-b/akun', icon: User },
+  ]
+
+  if (isAdmin) {
+    pengaturan.push(
+      { name: 'Kelola Akun', href: '/modul-b/kelola-akun', icon: Users },
+      { name: 'Backup Data', href: '/modul-b/backup', icon: DatabaseBackup }
+    )
+  }
+
+  return [
+    {
+      group: 'UTAMA',
+      items: [
+        { name: 'Dashboard', href: '/modul-b', icon: LayoutDashboard },
+        { name: 'Scan / Cari', href: '/modul-b/scan', icon: ScanBarcode },
+      ],
+    },
+    {
+      group: 'PENGARSIPAN',
+      items: [
+        { name: 'Antrean Arsip', href: '/modul-b/arsipkan', icon: Inbox },
+        { name: 'Daftar Arsip', href: '/modul-b/arsip', icon: Archive },
+      ],
+    },
+    {
+      group: 'LOKASI & BARCODE',
+      items: [
+        { name: 'Map & Sekat', href: '/modul-b/lokasi', icon: Map },
+        { name: 'Cetak Label', href: '/modul-b/lokasi/cetak', icon: Printer },
+      ],
+    },
+    {
+      group: 'PENGATURAN',
+      items: pengaturan,
+    },
+  ]
+}
 
 // Kelas Tailwind ditulis lengkap (bukan interpolasi) supaya ikut ter-compile.
 const ACCENT: Record<AppAccent, { logo: string; chip: string; active: string; avatar: string }> = {
@@ -139,11 +154,13 @@ export default function AppShell({
   brandLabel,
   brandSubtitle,
   antreanCount = 0,
+  isAdmin = false,
 }: AppShellProps) {
   const pathname = usePathname()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const warna = ACCENT[accent]
-  const daftarNavigasi = navigation ?? (accent === 'emerald' ? NAVIGASI_MODUL_B : NAVIGASI_MODUL_A)
+  const daftarNavigasi =
+    navigation ?? (accent === 'emerald' ? buatNavigasiModulB(isAdmin) : NAVIGASI_MODUL_A)
   const labelAktif = brandLabel ?? (accent === 'emerald' ? 'Pengarsipan Surat' : 'Modul Registrasi')
   const subjudulAktif = brandSubtitle ?? (accent === 'emerald' ? 'Sistem Pengarsipan Surat' : 'Sistem Registrasi Surat')
   const diModulB = accent === 'emerald'

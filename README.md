@@ -19,10 +19,16 @@ Buat `.env.local` di root berisi kredensial project Supabase:
 ```env
 NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...   # khusus server; wajib untuk kelola akun staf
 ```
 
-Jangan pernah memakai service role key di sisi klien. Detail skema dan RLS ada
-di [`supabase/SCHEMA_NOTES.md`](supabase/SCHEMA_NOTES.md).
+`SUPABASE_SERVICE_ROLE_KEY` diambil dari Supabase Dashboard → Project Settings →
+API (service_role secret). Kunci ini **hanya untuk server** (dipakai fitur admin
+Kelola Akun untuk membuat akun dan reset kata sandi) dan tidak boleh memakai
+prefix `NEXT_PUBLIC_` atau diimpor ke komponen client. Bila belum diisi, halaman
+Kelola Akun tetap menampilkan daftar akun tetapi tombol tambah/reset sandi
+menampilkan panduan. Detail skema dan RLS ada di
+[`supabase/SCHEMA_NOTES.md`](supabase/SCHEMA_NOTES.md).
 
 Perintah pemeriksaan:
 
@@ -82,3 +88,50 @@ Berkas diunggah langsung dari browser ke bucket privat `arsip-dokumen`; server
 hanya mencatat metadata di `document_files`. Melihat/mengunduh memakai signed
 URL 10 menit. Menghapus berkas hanya untuk admin, dan berkas utama otomatis
 digeser ke berkas berikutnya bila dihapus.
+
+### 6. Kelola akun (admin)
+
+Buka **Kelola Akun** (`/modul-b/kelola-akun`) dari sidebar Modul B, atau langsung
+di `/modul-b/kelola-akun`. Menu ini hanya muncul dan hanya bisa dibuka oleh akun
+dengan `profiles.role = 'admin'`.
+
+- **Tambah Staf**: isi nama, email, kata sandi (minimal 8 karakter), dan peran
+  (Staf/Admin). Akun langsung aktif di Supabase Auth (email terkonfirmasi) dan
+  profilnya tersimpan di tabel `profiles`. Butuh `SUPABASE_SERVICE_ROLE_KEY`.
+- **Ubah peran**: ubah akun staf menjadi admin atau sebaliknya. Admin tidak bisa
+  mengubah perannya sendiri dan admin terakhir tidak bisa diturunkan.
+- **Ubah nama**: admin dapat mengubah nama lengkap akun mana pun, termasuk
+  akunnya sendiri. Nama disimpan di `profiles.full_name`.
+- **Reset sandi**: atur ulang kata sandi akun mana pun. Butuh
+  `SUPABASE_SERVICE_ROLE_KEY`.
+- **Ganti sandi sendiri**: setiap pengguna (termasuk admin) dapat mengganti
+  kata sandinya lewat **Profil Akun** (`/modul-a/akun` di Modul A, `/modul-b/akun`
+  di Modul B) dengan memasukkan kata
+  sandi saat ini.
+
+### 7. Backup per tahun (admin)
+
+Tujuan backup: mengosongkan penyimpanan aplikasi bila hampir penuh karena berkas
+unggahan. Halaman **Backup per Tahun** (`/modul-b/backup`) memakai bahasa
+sederhana karena pengguna bukan staf IT. Halaman menampilkan total surat, jumlah
+berkas, ruang terpakai, lalu daftar tahun arsip urut dari terbaru. Tahun surat
+diambil dari `documents.tanggal`; bila kosong, dari `created_at`. Tiap tahun
+punya dua tombol:
+
+- **Unduh Backup [tahun] (.zip)** (`/modul-b/backup/export?tahun=2025`). Isi ZIP:
+  `PANDUAN.txt`, `Data Surat Tahun 2025.xlsx` (lembar `Ringkasan`,
+  `Daftar Surat`, `Daftar Berkas`, `Riwayat Aktivitas`), dan semua berkas asli
+  surat tahun itu di folder `berkas/<nomor surat>/`. Berkas dicari lewat
+  `document_files` per surat, bukan dari prefiks folder penyimpanan. Isi dikirim
+  bertahap per berkas (metode ZIP "store", tanpa kompresi ulang) sehingga server
+  tidak menampung seluruh backup di memori. Semua sel Excel disimpan sebagai teks
+  agar nomor register dan tanggal tidak berubah.
+- **Hapus Berkas [tahun]** (`hapusBerkasTahun` di
+  `src/app/modul-b/backup/actions.ts`, khusus admin, ada dialog konfirmasi).
+  Menghapus objek berkas tahun itu dari bucket `arsip-dokumen` beserta baris
+  `document_files`-nya, mengosongkan `documents.file_url`, dan mencatat riwayat
+  di `document_logs`. Data surat, sekat, riwayat, dan tabel detail Modul A tidak
+  dihapus, jadi surat tetap bisa dicari.
+
+Data pendaftaran Modul A (12 tabel detail pemohon) tidak ikut backup. Halaman
+meminta admin mengunduh dan membuka ZIP dulu sebelum menekan tombol hapus.
