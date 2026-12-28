@@ -6,9 +6,9 @@
 --  Isi file ini:
 --    1. Enum/tipe (registration_status, archive_status, document_log_action)
 --    2. profiles .......... sumber peran staf/admin (dipakai untuk otorisasi)
---    3. document_types .... master 12 jenis surat + seed
+--    3. document_types .... master 14 jenis surat + seed
 --    4. documents ......... TABEL INDUK (dipakai bersama Modul A & Modul B)
---    5. 12 tabel detail ... terhubung lewat kolom document_id
+--    5. 14 tabel detail ... terhubung lewat kolom document_id
 --    6. document_logs ..... log aktivitas (dipakai bersama)
 --    7. Index, trigger updated_at, guard anti-eskalasi role
 --    8. Row Level Security + policy + grant/revoke
@@ -110,7 +110,7 @@ create unique index if not exists document_types_code_key
   on public.document_types (code);
 
 comment on table public.document_types is
-  'Master 12 jenis surat Modul A. document_types.code WAJIB sama dengan nama tabel detail.';
+  'Master 14 jenis surat Modul A. document_types.code WAJIB sama dengan nama tabel detail.';
 
 
 -- =============================================================================
@@ -190,7 +190,7 @@ comment on column public.documents.qr_code             is 'Modul B — kode QR a
 
 
 -- =============================================================================
---  5. TABEL DETAIL PER JENIS SURAT (12 tabel)
+--  5. TABEL DETAIL PER JENIS SURAT (14 tabel)
 --  Kolom disinkronkan dari src/lib/sk-types.ts (field dengan table = 'detail').
 --  Relasi ke dokumen induk SELALU lewat kolom document_id (bukan id_registrasi).
 --  document_id dibuat UNIQUE karena actions.ts memakai upsert(onConflict: 'document_id').
@@ -399,6 +399,55 @@ create table if not exists public.reg_proposal (
   updated_at              timestamptz not null default now()
 );
 
+-- 5.13 sk_kelahiran ----------------------------------------------------------
+create table if not exists public.sk_kelahiran (
+  id                    uuid primary key default gen_random_uuid(),
+  document_id           uuid not null unique references public.documents (id) on delete cascade,
+  nama                  text,
+  nik                   text,
+  tempat_lahir          text,
+  tanggal_lahir         date,
+  pukul_lahir           time,
+  hari_lahir            text,
+  jenis_kelamin         text
+    constraint sk_kelahiran_jenis_kelamin_chk check (jenis_kelamin in ('Laki-laki', 'Perempuan')),
+  anak_ke               integer,
+  nama_ayah             text,
+  umur_ayah             integer,
+  nama_ibu              text,
+  umur_ibu              integer,
+  alamat_rt_rw          text,
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now()
+);
+
+-- Kolom baru sk_kelahiran: tempat, tanggal, pukul, dan hari dipisah.
+-- Idempoten, aman dijalankan di project Supabase yang sudah ada.
+-- Kolom lama `tempat_tanggal_lahir` dibiarkan apa adanya untuk data lama.
+alter table public.sk_kelahiran add column if not exists tempat_lahir text;
+alter table public.sk_kelahiran add column if not exists tanggal_lahir date;
+alter table public.sk_kelahiran add column if not exists pukul_lahir time;
+
+-- 5.14 sk_kematian -----------------------------------------------------------
+create table if not exists public.sk_kematian (
+  id                 uuid primary key default gen_random_uuid(),
+  document_id        uuid not null unique references public.documents (id) on delete cascade,
+  tanggal_kematian   date,
+  hari_kematian      text,
+  nama_almarhum      text,
+  nik                text,
+  umur               integer,
+  jenis_kelamin      text
+    constraint sk_kematian_jenis_kelamin_chk check (jenis_kelamin in ('Laki-laki', 'Perempuan')),
+  tempat_meninggal   text,
+  alamat             text,
+  disebabkan         text,
+  pelapor            text,
+  hubungan_keluarga  text,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
 
 -- =============================================================================
 --  6. DOCUMENT_LOGS
@@ -500,7 +549,8 @@ declare
     'reg_keterangan', 'sk_serbaguna', 'sk_usaha', 'sk_ktm',
     'sk_na_laki', 'sk_na_perempuan',
     'sk_pindah_datang', 'sk_pindah_keluar',
-    'izin_keramaian', 'legalisir_umum', 'letter_c', 'reg_proposal'
+    'izin_keramaian', 'legalisir_umum', 'letter_c', 'reg_proposal',
+    'sk_kelahiran', 'sk_kematian'
   ];
 begin
   foreach t in array v_tables loop
@@ -532,7 +582,7 @@ create trigger profiles_prevent_role_escalation
 --  tabel tetap melewati RLS — jangan pakai service key di sisi klien.
 -- =============================================================================
 
--- 10.1 documents, document_logs, dan 12 tabel detail
+-- 10.1 documents, document_logs, dan 14 tabel detail
 do $$
 declare
   t text;
@@ -541,6 +591,7 @@ declare
     'sk_na_laki', 'sk_na_perempuan',
     'sk_pindah_datang', 'sk_pindah_keluar',
     'izin_keramaian', 'legalisir_umum', 'letter_c', 'reg_proposal',
+    'sk_kelahiran', 'sk_kematian',
     'documents', 'document_logs'
   ];
 begin
@@ -623,7 +674,7 @@ create policy profiles_admin_all on public.profiles
 
 
 -- =============================================================================
--- 11. SEED document_types (12 jenis, satu baris per tabel detail)
+-- 11. SEED document_types (14 jenis, satu baris per tabel detail)
 --  Kolom `code` HARUS identik dengan nama tabel detail.
 -- =============================================================================
 insert into public.document_types (code, name, description) values
@@ -638,7 +689,9 @@ insert into public.document_types (code, name, description) values
   ('izin_keramaian',    'Izin Keramaian',       'Izin kegiatan/keramaian'),
   ('legalisir_umum',    'Legalisir Umum',       'Legalisir dokumen'),
   ('letter_c',          'Letter C',             'Surat keterangan Letter C'),
-  ('reg_proposal',      'Reg. Proposal',        'Registrasi proposal/pengajuan')
+  ('reg_proposal',      'Reg. Proposal',        'Registrasi proposal/pengajuan'),
+  ('sk_kelahiran',      'Surat Kelahiran',      'Formulir untuk mencatat data kelahiran anak dan identitas kedua orang tua'),
+  ('sk_kematian',       'Surat Kematian',       'Formulir untuk mencatat data kematian seseorang, tanggal pencatatan, penyebab kematian, dan identitas pelapor')
 on conflict (code) do update
   set name        = excluded.name,
       description = excluded.description;

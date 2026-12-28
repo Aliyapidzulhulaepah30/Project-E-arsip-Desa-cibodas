@@ -21,7 +21,8 @@ import {
   Map,
   Printer,
   ArrowLeft,
-  ArrowRight
+  ArrowRight,
+  BarChart3
 } from 'lucide-react'
 import { logout } from '@/app/modul-a/akun/actions'
 
@@ -65,7 +66,8 @@ const NAVIGASI_MODUL_A: NavGroup[] = [
     group: 'REGISTRASI',
     items: [
       { name: 'Data Surat', href: '/modul-a/registrasi/data', icon: FileText },
-      { name: 'Registrasi Baru', href: '/modul-a/registrasi/baru', icon: PlusCircle }
+      { name: 'Registrasi Baru', href: '/modul-a/registrasi/baru', icon: PlusCircle },
+      { name: 'Rekap', href: '/modul-a/laporan/rekap', icon: BarChart3 }
     ]
   },
   {

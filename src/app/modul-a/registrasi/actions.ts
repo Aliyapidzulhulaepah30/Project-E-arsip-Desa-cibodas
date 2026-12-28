@@ -23,6 +23,9 @@ function splitFormData(formData: FormData) {
     else detail[field.name] = value
   }
 
+  // Satu nomor saja (No. Surat); samakan ke kolom warisan nomor_register
+  header.nomor_register = header.nomor ?? null
+
   return { code, config, header, detail }
 }
 

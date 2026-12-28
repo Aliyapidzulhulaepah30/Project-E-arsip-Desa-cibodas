@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { getSkType, type SkTypeConfig, type FieldConfig } from '@/lib/sk-types'
+import { namaHari, jamSekarang } from '@/lib/tanggal-hari'
 import { useFeedback } from '@/components/ui/Feedback'
 import {
   ArrowLeft,
@@ -81,10 +82,11 @@ function normalisasiStatus(status: string): string {
 }
 
 // Input selalu terang (tanpa varian dark:) agar tidak berubah gelap di tema gelap
+// Ukuran & gaya disamakan untuk semua field (h-11, rounded-xl, aksen brand)
 const inputClass =
-  '[color-scheme:light] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600'
+  '[color-scheme:light] w-full h-11 px-3.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 transition-colors focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15'
 
-const labelClass = 'block text-xs font-semibold text-slate-700 mb-1.5'
+const labelClass = 'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500'
 
 // Batas waktu permintaan ke server, supaya halaman tidak menunggu selamanya
 const BATAS_WAKTU_MS = 15000
@@ -117,7 +119,9 @@ function denganBatasWaktu<T>(janji: PromiseLike<T>, ms = BATAS_WAKTU_MS): Promis
 function keTeks(nilai: unknown, field: FieldConfig): string {
   if (nilai === undefined || nilai === null) return ''
   const teks = String(nilai)
-  return field.type === 'date' ? teks.slice(0, 10) : teks
+  if (field.type === 'date') return teks.slice(0, 10)
+  if (field.type === 'time') return teks.slice(0, 5)
+  return teks
 }
 
 function SectionHeading({
@@ -131,10 +135,10 @@ function SectionHeading({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
         <Icon className="h-[18px] w-[18px]" />
       </span>
-      <div>
+      <div className="min-w-0">
         <h2 className="text-base font-bold leading-tight text-slate-900">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
       </div>
@@ -161,12 +165,12 @@ function FieldInput({
       {field.type === 'textarea' ? (
         <textarea
           id={id}
-          rows={3}
+          rows={4}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required={field.required}
           placeholder={`Masukkan ${field.label.toLowerCase()}...`}
-          className={inputClass}
+          className={`${inputClass} h-auto resize-y py-2.5 leading-relaxed`}
         />
       ) : field.type === 'select' ? (
         <select
@@ -190,8 +194,17 @@ function FieldInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required={field.required}
-          placeholder={`Masukkan ${field.label.toLowerCase()}...`}
-          className={inputClass}
+          readOnly={field.auto === 'hari'}
+          placeholder={
+            field.auto === 'hari'
+              ? 'Terisi otomatis dari tanggal lahir'
+              : `Masukkan ${field.label.toLowerCase()}...`
+          }
+          className={
+            field.auto === 'hari'
+              ? `${inputClass} cursor-not-allowed bg-slate-100 text-slate-600 focus:border-slate-200 focus:ring-0`
+              : inputClass
+          }
         />
       )}
     </div>
@@ -213,7 +226,7 @@ export default function EditSuratPage() {
   const [reloadKey, setReloadKey] = useState(0)
 
   // Info dokumen (hanya untuk header halaman)
-  const [noRegistrasi, setNoRegistrasi] = useState('')
+  const [noSurat, setNoSurat] = useState('')
   const [namaJenis, setNamaJenis] = useState('')
 
   // Konfigurasi jenis surat: daftar field yang tampil di form
@@ -228,7 +241,19 @@ export default function EditSuratPage() {
   const [awal, setAwal] = useState<{ values: Record<string, string>; status: string } | null>(null)
 
   const setNilai = (nama: string, nilai: string) =>
-    setValues((prev) => ({ ...prev, [nama]: nilai }))
+    setValues((prev) => {
+      const next = { ...prev, [nama]: nilai }
+      // Isian otomatis: hari lahir dihitung dari tanggal lahir, pukul diisi jam sekarang bila kosong
+      if (nama === 'tanggal_lahir') {
+        if (skConfig?.fields.some((f) => f.auto === 'hari')) {
+          next.hari_lahir = namaHari(nilai)
+        }
+        if (skConfig?.fields.some((f) => f.auto === 'pukul') && !next.pukul_lahir) {
+          next.pukul_lahir = jamSekarang()
+        }
+      }
+      return next
+    })
 
   // FUNGSI UTAMA PENARIKAN DATA LANGSUNG DI DALAM USEEFFECT (BEBAS ERROR REACT HOOKS)
   useEffect(() => {
@@ -295,8 +320,12 @@ export default function EditSuratPage() {
             const sumber = f.table === 'header' ? (doc as unknown as Record<string, unknown>) : detail
             nilaiAwal[f.name] = keTeks(sumber?.[f.name], f)
           }
+          // Data lama: nomor surat mungkin baru tersimpan di nomor_register
+          if (cfg?.fields.some((f) => f.name === 'nomor') && !nilaiAwal.nomor) {
+            nilaiAwal.nomor = doc.nomor_register ?? ''
+          }
 
-          setNoRegistrasi(doc.nomor_register ?? '')
+          setNoSurat(doc.nomor ?? doc.nomor_register ?? '')
           setNamaJenis(doc.document_types?.name ?? '')
           setSkConfig(cfg)
           setKolomDetail(detail ? Object.keys(detail) : null)
@@ -350,11 +379,13 @@ export default function EditSuratPage() {
         return teks
       }
 
-      // 1. Kolom milik tabel induk `documents` (nomor_register, nomor, tanggal) + status
+      // 1. Kolom milik tabel induk `documents` (nomor, tanggal) + status
       const payloadHeader: Record<string, string | number | null> = {}
       for (const f of skConfig?.fields ?? []) {
         if (f.table === 'header') payloadHeader[f.name] = keNilai(f)
       }
+      // Samakan kolom warisan nomor_register dengan No. Surat (dipakai Modul B)
+      if ('nomor' in payloadHeader) payloadHeader.nomor_register = payloadHeader.nomor
 
       const { error } = await supabase
         .from('documents')
@@ -493,8 +524,8 @@ export default function EditSuratPage() {
   const fieldDetail = skConfig?.fields.filter((f) => f.table === 'detail') ?? []
 
   return (
-    <form onSubmit={handleUpdate} className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 md:py-10">
-      <div className="mx-auto max-w-4xl space-y-5">
+    <form onSubmit={handleUpdate} className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 md:py-8">
+      <div className="mx-auto max-w-5xl space-y-5">
         {/* Bilah aksi */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
@@ -522,29 +553,34 @@ export default function EditSuratPage() {
           </div>
         </div>
 
-        {/* Kartu utama */}
-        <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Judul dokumen */}
-          <header className="flex flex-col gap-5 bg-gradient-to-br from-brand-800 via-brand-700 to-slate-500 px-6 py-7 text-white sm:flex-row sm:items-center sm:justify-between md:px-8">
+        {/* Judul dokumen */}
+        <header className="flex flex-col gap-4 rounded-2xl border border-brand-900/20 bg-gradient-to-br from-brand-800 via-brand-700 to-slate-500 px-6 py-5 text-white shadow-md shadow-brand-900/10 sm:flex-row sm:items-center sm:justify-between md:px-7">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
+              <Pencil className="h-6 w-6" />
+            </span>
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-brand-200">
-                <Pencil className="h-4 w-4" /> Form Verifikasi &amp; Edit Surat
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-200">
+                Form Verifikasi &amp; Edit Surat
               </p>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight md:text-3xl">
+              <h1 className="mt-1 truncate text-xl font-bold tracking-tight md:text-2xl">
                 {namaJenis || 'Surat Pelayanan Desa'}
               </h1>
             </div>
+          </div>
 
-            <div className="shrink-0 rounded-xl border border-white/15 bg-white/10 px-5 py-3 sm:text-right">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-200">
-                No. Registrasi
-              </p>
-              <p className="mt-0.5 font-mono text-lg font-bold">{noRegistrasi || '-'}</p>
-            </div>
-          </header>
+          <div className="shrink-0 rounded-xl border border-white/15 bg-white/10 px-5 py-3 sm:text-right">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-200">
+              No. Surat
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold md:text-lg">{noSurat || '-'}</p>
+          </div>
+        </header>
 
+        {/* Kartu isi */}
+        <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
           {/* Bagian 1: status verifikasi */}
-          <section className="space-y-5 px-6 py-7 md:px-8">
+          <section className="space-y-5 px-5 py-6 sm:px-6 md:px-7">
             <SectionHeading
               icon={ShieldCheck}
               title="Status Verifikasi Dokumen"
@@ -566,7 +602,7 @@ export default function EditSuratPage() {
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setStatus(opt.value)}
-                    className={`relative flex min-h-[88px] flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/25 ${
+                    className={`relative flex min-h-[96px] flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/25 ${
                       selected
                         ? opt.active
                         : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
@@ -604,11 +640,11 @@ export default function EditSuratPage() {
 
           {/* Bagian 2: data registrasi (tabel induk) */}
           {fieldHeader.length > 0 && (
-            <section className="space-y-5 border-t border-slate-100 px-6 py-7 md:px-8">
+            <section className="space-y-5 border-t border-slate-100 px-5 py-6 sm:px-6 md:px-7">
               <SectionHeading
                 icon={FileText}
                 title="Data Registrasi"
-                description="Nomor registrasi, nomor surat resmi, dan tanggal."
+                description="Nomor surat dan tanggal."
               />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {fieldHeader.map((f) => (
@@ -624,7 +660,7 @@ export default function EditSuratPage() {
           )}
 
           {/* Bagian 3: seluruh isian formulir sesuai jenis surat */}
-          <section className="space-y-5 border-t border-slate-100 bg-slate-50/50 px-6 py-7 md:px-8">
+          <section className="space-y-5 border-t border-slate-100 px-5 py-6 sm:px-6 md:px-7">
             <SectionHeading
               icon={ListFilter}
               title="Rincian Isian Formulir"
@@ -651,7 +687,7 @@ export default function EditSuratPage() {
         </article>
 
         {/* Aksi simpan: tetap terlihat saat halaman panjang di-scroll */}
-        <div className="sticky bottom-4 z-10 flex flex-col-reverse gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-end">
+        <div className="sticky bottom-4 z-10 flex flex-col-reverse gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-card backdrop-blur sm:flex-row sm:items-center sm:justify-end">
           <Link
             href="/modul-a/registrasi/data"
             className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20"

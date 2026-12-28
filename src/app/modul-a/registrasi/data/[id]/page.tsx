@@ -55,7 +55,6 @@ interface DokumenInduk {
 
 interface RegistrasiDetail {
   id_registrasi: string
-  no_registrasi: string
   no_surat: string | null
   nama_pemohon: string | null
   nik_pemohon: string | null
@@ -95,6 +94,7 @@ function formatNilai(val: DetailRecord[string], field?: FieldConfig): string | n
   if (teks === '') return null
   const opsi = field?.options?.find((o) => o.value === teks)
   if (opsi) return opsi.label
+  if (field?.type === 'time') return teks.slice(0, 5)
   return formatTanggal(teks)
 }
 
@@ -109,10 +109,10 @@ function SectionHeading({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
         <Icon className="h-[18px] w-[18px]" />
       </span>
-      <div>
+      <div className="min-w-0">
         <h2 className="text-base font-bold leading-tight text-slate-900">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
       </div>
@@ -120,29 +120,38 @@ function SectionHeading({
   )
 }
 
+// Kartu isian seragam: ukuran dan gaya sama untuk semua bagian
 function InfoTile({
   icon: Icon,
   label,
   value,
   mono = false,
   muted = false,
+  iconTone = 'brand',
 }: {
-  icon: LucideIcon
+  icon?: LucideIcon
   label: string
   value: string
   mono?: boolean
   muted?: boolean
+  iconTone?: 'brand' | 'slate'
 }) {
   return (
-    <div className="flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-500">{label}</p>
+    <div className="flex min-h-[84px] items-start gap-3.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 transition-colors hover:border-brand-200 hover:bg-white">
+      {Icon && (
+        <span
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+            iconTone === 'brand' ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-500'
+          }`}
+        >
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
         <p
-          className={`mt-1 break-words text-[15px] font-semibold leading-snug ${
-            muted ? 'italic text-slate-400' : 'text-slate-900'
+          className={`mt-1.5 break-words text-[15px] font-semibold leading-snug ${
+            muted ? 'italic font-medium text-slate-400' : 'text-slate-900'
           } ${mono ? 'font-mono tracking-tight' : ''}`}
         >
           {value}
@@ -228,8 +237,7 @@ export default function DetailDokumenPage() {
           setRiwayat((logData ?? []) as LogRiwayat[])
           setData({
             id_registrasi: doc.id,
-            no_registrasi: doc.nomor_register ?? '',
-            no_surat: doc.nomor,
+            no_surat: doc.nomor ?? doc.nomor_register ?? null,
             nama_pemohon: teksDetail(config?.namaColumn),
             nik_pemohon: teksDetail(config?.nikColumn),
             keterangan: teksDetail('keterangan') ?? teksDetail('keperluan'),
@@ -276,7 +284,7 @@ export default function DetailDokumenPage() {
       message: (
         <>
           Surat <strong className="text-slate-700">{data.jenis_surat?.nama_jenis}</strong>
-          {data.no_registrasi && <> No. <span className="font-mono">{data.no_registrasi}</span></>}
+          {data.no_surat && <> No. <span className="font-mono">{data.no_surat}</span></>}
           {data.nama_pemohon && <> atas nama <strong className="text-slate-700">{data.nama_pemohon}</strong></>} beserta
           seluruh rincian dan riwayatnya akan dihapus permanen dan tidak bisa dikembalikan.
         </>
@@ -373,8 +381,8 @@ export default function DetailDokumenPage() {
     : []
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 md:py-10">
-      <div className="mx-auto max-w-4xl space-y-5">
+    <div className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 md:py-8">
+      <div className="mx-auto max-w-5xl space-y-5">
         {/* Bilah aksi */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
@@ -384,7 +392,7 @@ export default function DetailDokumenPage() {
             <ArrowLeft className="h-4 w-4" /> Kembali ke Data Surat
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {getStatusBadge(data.status)}
             <Link
               href={`/modul-a/registrasi/data/${data.id_registrasi}/edit`}
@@ -410,38 +418,43 @@ export default function DetailDokumenPage() {
           </div>
         </div>
 
-        {/* Kartu utama */}
-        <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Judul dokumen */}
-          <header className="flex flex-col gap-5 bg-gradient-to-br from-brand-800 via-brand-700 to-slate-500 px-6 py-7 text-white sm:flex-row sm:items-center sm:justify-between md:px-8">
+        {/* Judul dokumen */}
+        <header className="flex flex-col gap-4 rounded-2xl border border-brand-900/20 bg-gradient-to-br from-brand-800 via-brand-700 to-slate-500 px-6 py-5 text-white shadow-md shadow-brand-900/10 sm:flex-row sm:items-center sm:justify-between md:px-7">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
+              <Eye className="h-6 w-6" />
+            </span>
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-brand-200">
-                <Eye className="h-4 w-4" /> Detail Arsip Surat Pelayanan
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-200">
+                Detail Arsip Surat Pelayanan
               </p>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight md:text-3xl">
+              <h1 className="mt-1 truncate text-xl font-bold tracking-tight md:text-2xl">
                 {data.jenis_surat?.nama_jenis || 'Surat Pelayanan Desa'}
               </h1>
             </div>
+          </div>
 
-            <div className="shrink-0 rounded-xl border border-white/15 bg-white/10 px-5 py-3 sm:text-right">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-200">
-                No. Registrasi
-              </p>
-              <p className="mt-0.5 font-mono text-lg font-bold">
-                {data.no_registrasi || '-'}
-              </p>
-            </div>
-          </header>
+          <div className="shrink-0 rounded-xl border border-white/15 bg-white/10 px-5 py-3 sm:text-right">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-200">
+              No. Surat
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold md:text-lg">
+              {data.no_surat || '-'}
+            </p>
+          </div>
+        </header>
 
+        {/* Kartu isi */}
+        <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
           {/* Bagian 1: ringkasan */}
-          <section className="space-y-5 px-6 py-7 md:px-8">
+          <section className="space-y-5 px-5 py-6 sm:px-6 md:px-7">
             <SectionHeading
               icon={FileText}
               title="Informasi Utama Permohonan"
               description="Ringkasan data pemohon dan nomor surat."
             />
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <InfoTile icon={User} label="Nama Pemohon" value={data.nama_pemohon || '-'} />
               <InfoTile icon={Hash} label="NIK Pemohon" value={data.nik_pemohon || '-'} mono />
               <InfoTile
@@ -458,14 +471,16 @@ export default function DetailDokumenPage() {
               />
             </div>
 
-            <div className="flex items-start gap-3.5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200">
-                <StickyNote className="h-4 w-4" />
+            <div className="flex items-start gap-3.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                <StickyNote className="h-[18px] w-[18px]" />
               </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500">Catatan / Keperluan Pelayanan</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Catatan / Keperluan Pelayanan
+                </p>
                 <p
-                  className={`mt-1 whitespace-pre-line text-[15px] leading-relaxed ${
+                  className={`mt-1.5 whitespace-pre-line text-[15px] leading-relaxed ${
                     data.keterangan ? 'text-slate-800' : 'italic text-slate-400'
                   }`}
                 >
@@ -476,7 +491,7 @@ export default function DetailDokumenPage() {
           </section>
 
           {/* Bagian 2: seluruh isian formulir */}
-          <section className="space-y-5 border-t border-slate-100 px-6 py-7 md:px-8">
+          <section className="space-y-5 border-t border-slate-100 px-5 py-6 sm:px-6 md:px-7">
             <SectionHeading
               icon={ListFilter}
               title="Rincian Isian Formulir"
@@ -484,23 +499,16 @@ export default function DetailDokumenPage() {
             />
 
             {rincian.length > 0 ? (
-              <dl className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {rincian.map((item) => (
-                  <div
+                  <InfoTile
                     key={item.key}
-                    className="grid grid-cols-1 gap-1 px-4 py-3.5 sm:grid-cols-3 sm:gap-6"
-                  >
-                    <dt className="text-sm font-medium text-slate-500">{item.label}</dt>
-                    <dd
-                      className={`whitespace-pre-line break-words text-[15px] sm:col-span-2 ${
-                        item.value ? 'font-semibold text-slate-900' : 'text-slate-400'
-                      }`}
-                    >
-                      {item.value ?? '-'}
-                    </dd>
-                  </div>
+                    label={item.label}
+                    value={item.value ?? '-'}
+                    muted={!item.value}
+                  />
                 ))}
-              </dl>
+              </div>
             ) : (
               <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
                 Tidak ada rincian data khusus tambahan untuk jenis surat ini.
@@ -509,7 +517,7 @@ export default function DetailDokumenPage() {
           </section>
 
           {/* Bagian 3: riwayat perubahan */}
-          <section className="space-y-5 border-t border-slate-100 px-6 py-7 md:px-8">
+          <section className="space-y-5 border-t border-slate-100 px-5 py-6 sm:px-6 md:px-7">
             <SectionHeading
               icon={History}
               title="Riwayat Perubahan"

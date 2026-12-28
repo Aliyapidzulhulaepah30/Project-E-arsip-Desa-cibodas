@@ -7,7 +7,7 @@ Modul B langsung di dashboard Supabase project **DesaCibodas**, dengan struktur:
 - `documents` — tabel induk, dipakai bersama Modul A & Modul B
   - Kolom milik Modul A: `nomor`, `nomor_register`, `tanggal`, `registration_status`
   - Kolom milik Modul B: `status`, `lokasi_id`, `file_url`, `qr_code`
-- `document_types` — master data jenis surat (12 baris)
+- `document_types` — master data jenis surat (14 baris)
 - `locations` — lokasi fisik arsip (lemari/map/bulan), milik Modul B.
   **Tabel ini TIDAK dibuat oleh `schema.sql`.** Tabelnya, indeksnya, RLS-nya,
   trigger `updated_at`-nya, dan FK `documents.lokasi_id` dibuat oleh
@@ -22,14 +22,14 @@ Modul B langsung di dashboard Supabase project **DesaCibodas**, dengan struktur:
   (`storage_path`), bukan file-nya.
 - `document_logs` — log aktivitas gabungan kedua modul
 - `profiles` — role staf/admin
-- 12 tabel detail per jenis surat, masing-masing terhubung ke `documents`
+- 14 tabel detail per jenis surat, masing-masing terhubung ke `documents`
   lewat kolom `document_id`: `reg_keterangan`, `sk_serbaguna`, `sk_usaha`,
   `sk_ktm`, `sk_na_laki`, `sk_na_perempuan`, `sk_pindah_datang`,
   `sk_pindah_keluar`, `izin_keramaian`, `legalisir_umum`, `letter_c`,
-  `reg_proposal`
+  `reg_proposal`, `sk_kelahiran`, `sk_kematian`
 
 **Modul A HANYA membaca/menulis:** `documents` (kolom registrasi saja, tidak
-pernah menyentuh `status`/`lokasi_id`/`file_url`/`qr_code`), 12 tabel detail
+pernah menyentuh `status`/`lokasi_id`/`file_url`/`qr_code`), 14 tabel detail
 di atas, dan `document_logs` (hanya action `tambah`/`ubah`).
 
 ## Kontrak Modul 2 (Pengarsipan)
@@ -42,7 +42,7 @@ Seluruh perubahan skema Modul 2 seharusnya ada di satu file:
 ### Status file SQL dan RLS
 
 - `supabase/schema.sql` membuat `documents`, `document_types`, `profiles`,
-  `document_logs`, dan 12 tabel detail. RLS: `anon` dicabut seluruh haknya,
+  `document_logs`, dan 14 tabel detail. RLS: `anon` dicabut seluruh haknya,
   `authenticated` boleh baca/tambah/ubah, dan DELETE hanya untuk
   `public.is_admin()`.
 - `locations` dan `document_files` tidak dibuat oleh `schema.sql`. File

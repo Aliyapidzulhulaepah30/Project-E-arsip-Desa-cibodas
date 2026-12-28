@@ -1,5 +1,5 @@
-// Konfigurasi 12 jenis surat FISIK sesuai skema asli di Supabase
-// (tabel `documents` sebagai induk + 12 tabel detail, dikelola oleh
+// Konfigurasi 14 jenis surat FISIK sesuai skema asli di Supabase
+// (tabel `documents` sebagai induk + 14 tabel detail, dikelola oleh
 // tim Modul B). Struktur field di sini HARUS sinkron dengan kolom
 // asli tiap tabel detail.
 //
@@ -11,10 +11,12 @@
 export type FieldConfig = {
   name: string
   label: string
-  type: 'text' | 'textarea' | 'date' | 'number' | 'select'
+  type: 'text' | 'textarea' | 'date' | 'time' | 'number' | 'select'
   table: 'header' | 'detail'
   required?: boolean
   options?: { value: string; label: string }[]
+  /** Isi otomatis: 'hari' dari tanggal lahir, 'pukul' dari jam saat ini. */
+  auto?: 'hari' | 'pukul'
 }
 
 export type SkTypeConfig = {
@@ -30,8 +32,7 @@ export type SkTypeConfig = {
 
 function headerFields(): FieldConfig[] {
   return [
-    { name: 'nomor_register', label: 'No. Registrasi Internal', type: 'text', table: 'header', required: true },
-    { name: 'nomor', label: 'No. Surat (boleh diisi belakangan)', type: 'text', table: 'header' },
+    { name: 'nomor', label: 'No. Surat', type: 'text', table: 'header', required: true },
     { name: 'tanggal', label: 'Tanggal', type: 'date', table: 'header', required: true },
   ]
 }
@@ -44,7 +45,9 @@ export const skTypes: SkTypeConfig[] = [
     namaColumn: 'nama',
     nikColumn: 'nik',
     fields: [
-      ...headerFields(),
+      // No. Surat opsional khusus Reg. Keterangan: boleh kosong.
+      { name: 'nomor', label: 'No. Surat', type: 'text', table: 'header' },
+      { name: 'tanggal', label: 'Tanggal', type: 'date', table: 'header', required: true },
       { name: 'keterangan', label: 'Keterangan', type: 'textarea', table: 'detail' },
       { name: 'nama', label: 'Nama', type: 'text', table: 'detail', required: true },
       { name: 'tempat_lahir', label: 'Tempat Lahir', type: 'text', table: 'detail' },
@@ -281,6 +284,58 @@ export const skTypes: SkTypeConfig[] = [
       { name: 'keterangan', label: 'Keterangan', type: 'textarea', table: 'detail' },
     ],
   },
+  {
+    code: 'sk_kelahiran',
+    label: 'Surat Kelahiran',
+    detailTable: 'sk_kelahiran',
+    namaColumn: 'nama',
+    nikColumn: 'nik',
+    fields: [
+      { name: 'nomor', label: 'No. Surat', type: 'text', table: 'header', required: true },
+      { name: 'tanggal', label: 'Tanggal', type: 'date', table: 'header', required: true },
+      { name: 'nama', label: 'Nama', type: 'text', table: 'detail', required: true },
+      { name: 'nik', label: 'NIK', type: 'text', table: 'detail', required: true },
+      { name: 'tempat_lahir', label: 'Tempat Lahir', type: 'text', table: 'detail' },
+      { name: 'tanggal_lahir', label: 'Tanggal Lahir', type: 'date', table: 'detail' },
+      { name: 'pukul_lahir', label: 'Pukul Lahir', type: 'time', table: 'detail', auto: 'pukul' },
+      { name: 'hari_lahir', label: 'Hari Lahir', type: 'text', table: 'detail', auto: 'hari' },
+      {
+        name: 'jenis_kelamin', label: 'Jenis Kelamin', type: 'select', table: 'detail', required: true,
+        options: [{ value: 'Laki-laki', label: 'Laki-laki' }, { value: 'Perempuan', label: 'Perempuan' }],
+      },
+      { name: 'anak_ke', label: 'Anak Ke-', type: 'number', table: 'detail' },
+      { name: 'nama_ayah', label: 'Nama Ayah', type: 'text', table: 'detail' },
+      { name: 'umur_ayah', label: 'Umur Ayah', type: 'number', table: 'detail' },
+      { name: 'nama_ibu', label: 'Nama Ibu', type: 'text', table: 'detail' },
+      { name: 'umur_ibu', label: 'Umur Ibu', type: 'number', table: 'detail' },
+      { name: 'alamat_rt_rw', label: 'Alamat RT/RW', type: 'text', table: 'detail' },
+    ],
+  },
+  {
+    code: 'sk_kematian',
+    label: 'Surat Kematian',
+    detailTable: 'sk_kematian',
+    namaColumn: 'nama_almarhum',
+    nikColumn: 'nik',
+    fields: [
+      { name: 'nomor', label: 'No. Surat', type: 'text', table: 'header', required: true },
+      { name: 'tanggal', label: 'Tanggal Pencatatan', type: 'date', table: 'header', required: true },
+      { name: 'tanggal_kematian', label: 'Tanggal Kematian', type: 'date', table: 'detail' },
+      { name: 'hari_kematian', label: 'Hari Kematian', type: 'text', table: 'detail' },
+      { name: 'nama_almarhum', label: 'Nama yang Meninggal', type: 'text', table: 'detail', required: true },
+      { name: 'nik', label: 'NIK', type: 'text', table: 'detail', required: true },
+      { name: 'umur', label: 'Umur', type: 'number', table: 'detail' },
+      {
+        name: 'jenis_kelamin', label: 'Jenis Kelamin', type: 'select', table: 'detail', required: true,
+        options: [{ value: 'Laki-laki', label: 'Laki-laki' }, { value: 'Perempuan', label: 'Perempuan' }],
+      },
+      { name: 'tempat_meninggal', label: 'Tempat Meninggal', type: 'text', table: 'detail' },
+      { name: 'alamat', label: 'Alamat', type: 'textarea', table: 'detail' },
+      { name: 'disebabkan', label: 'Disebabkan', type: 'textarea', table: 'detail' },
+      { name: 'pelapor', label: 'Pelapor', type: 'text', table: 'detail' },
+      { name: 'hubungan_keluarga', label: 'Hubungan Keluarga', type: 'text', table: 'detail' },
+    ],
+  },
 ]
 
 export function getSkType(code: string): SkTypeConfig | undefined {
@@ -317,16 +372,19 @@ export const skMenu: SkMenuOption[] = [
   { kind: 'single', code: 'legalisir_umum', label: 'Legalisir Umum' },
   { kind: 'single', code: 'letter_c', label: 'Letter C' },
   { kind: 'single', code: 'reg_proposal', label: 'Reg. Proposal' },
+  { kind: 'single', code: 'sk_kelahiran', label: 'Surat Kelahiran' },
+  { kind: 'single', code: 'sk_kematian', label: 'Surat Kematian' },
 ]
 
 /**
- * Daftar embed PostgREST untuk mengambil nama & NIK pemohon dari 12 tabel
+ * Daftar embed PostgREST untuk mengambil nama & NIK pemohon dari 14 tabel
  * detail sekaligus (relasi documents -> <tabel detail> lewat document_id).
  * Dipakai halaman daftar & dashboard karena `documents` tidak punya kolom
  * nama_pemohon/nik_pemohon.
  */
-export function detailEmbedSelect(): string {
-  return skTypes
+export function detailEmbedSelect(codes?: string[]): string {
+  const daftar = codes ? skTypes.filter((t) => codes.includes(t.code)) : skTypes
+  return daftar
     .map((t) => {
       const kolom = ['document_id', t.namaColumn, t.nikColumn].filter(Boolean)
       return `${t.detailTable}(${kolom.join(',')})`

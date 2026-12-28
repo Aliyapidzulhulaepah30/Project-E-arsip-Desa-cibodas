@@ -100,12 +100,19 @@ export default function DataSuratPage() {
     try {
       const supabase = createClient()
 
+      // Jenis surat yang ada di master. Tabel detail jenis lain (mis. jenis baru
+      // yang tabelnya belum dibuat) tidak di-embed supaya query tidak gagal.
+      const { data: tipeData } = await supabase.from('document_types').select('code')
+      const kodeTersedia = (tipeData ?? []).map((t) => String(t.code))
+      const tipeTersedia = skTypes.filter((t) => kodeTersedia.includes(t.code))
+      const embedDetail = detailEmbedSelect(kodeTersedia)
+
       // Nama & NIK pemohon ada di tabel detail tiap jenis surat -> cari dulu di sana
       let idDariPemohon: string[] = []
       const q = cariAktif.replace(/[,()%*\\]/g, ' ').trim()
       if (q) {
         const hasil = await Promise.all(
-          skTypes.flatMap((t) => {
+          tipeTersedia.flatMap((t) => {
             const kolom = [t.namaColumn, t.nikColumn].filter(Boolean) as string[]
             if (kolom.length === 0) return []
             return [
@@ -134,8 +141,7 @@ export default function DataSuratPage() {
             document_types (
               name,
               code
-            ),
-            ${detailEmbedSelect()}
+            )${embedDetail ? `,\n            ${embedDetail}` : ''}
           `,
           { count: 'exact' }
         )
@@ -218,7 +224,7 @@ export default function DataSuratPage() {
       message: (
         <>
           Surat <strong className="text-slate-700">{row.document_types?.name ?? ''}</strong>
-          {row.nomor_register && <> No. <span className="font-mono">{row.nomor_register}</span></>}
+          {(row.nomor || row.nomor_register) && <> No. <span className="font-mono">{row.nomor || row.nomor_register}</span></>}
           {row.nama_pemohon && <> atas nama <strong className="text-slate-700">{row.nama_pemohon}</strong></>} beserta
           seluruh rincian dan riwayatnya akan dihapus permanen dan tidak bisa dikembalikan.
         </>
@@ -273,7 +279,7 @@ export default function DataSuratPage() {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Cari No. Registrasi, No. Surat, Pemohon, NIK..."
+                placeholder="Cari No. Surat, Pemohon, NIK..."
                 value={cari}
                 onChange={(e) => setCari(e.target.value)}
                 className="[color-scheme:light] w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -326,7 +332,7 @@ export default function DataSuratPage() {
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-5 py-3.5 w-14">No</th>
-                <th className="px-5 py-3.5">No. Registrasi</th>
+                <th className="px-5 py-3.5">No. Surat</th>
                 <th className="px-5 py-3.5">Jenis Surat</th>
                 <th className="px-5 py-3.5">Pemohon & NIK</th>
                 <th className="px-5 py-3.5">Tanggal</th>
@@ -360,10 +366,7 @@ export default function DataSuratPage() {
                   <tr key={row.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-5 py-3.5 font-semibold text-slate-500 tabular-nums">{row.nomor_urut ?? '-'}</td>
                     <td className="px-5 py-3.5 font-mono font-bold text-blue-900">
-                      {row.nomor_register || '-'}
-                      {row.nomor && (
-                        <p className="text-[10px] text-slate-400 font-normal">{row.nomor}</p>
-                      )}
+                      {row.nomor || row.nomor_register || '-'}
                     </td>
                     <td className="px-5 py-3.5 font-medium text-slate-800">
                       {row.document_types?.name || 'Surat Pelayanan'}

@@ -1,12 +1,29 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { skMenu, skTypes, SkTypeConfig } from '@/lib/sk-types'
-import { ArrowLeft, FileText, Save } from 'lucide-react'
+import { namaHari, jamSekarang } from '@/lib/tanggal-hari'
+import { ArrowLeft, FileText, Save, RotateCcw } from 'lucide-react'
 import { useFeedback } from '@/components/ui/Feedback'
+
+// Penanganan penolakan nomor surat ganda (index unik documents_no_register_unik)
+const JUDUL_NOMOR_GANDA = 'Nomor surat sudah digunakan'
+const PESAN_NOMOR_GANDA =
+  'Nomor surat ini sudah dipakai. Silakan gunakan nomor lain.'
+
+function isNomorGanda(error: { code?: string; message?: string } | null) {
+  return error?.code === '23505' && (error.message ?? '').includes('documents_no_register_unik')
+}
+
+// Gulir ke kolom No. Surat lalu letakkan kursor di sana
+function arahkanKeNomor() {
+  const el = document.getElementById('field-nomor')
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el?.focus({ preventScroll: true })
+}
 
 export default function RegistrasiBaruPage() {
   const router = useRouter()
@@ -17,6 +34,7 @@ export default function RegistrasiBaruPage() {
   const [selectedType, setSelectedType] = useState(selectedTypeParam)
   const [dynamicFormData, setDynamicFormData] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorNomor, setErrorNomor] = useState('')
 
   // Nilai aktif yang diutamakan langsung dari URL query agar selalu sinkron
   const activeTypeQuery = searchParams.get('type') || selectedType
@@ -27,14 +45,38 @@ export default function RegistrasiBaruPage() {
   )
 
   const handleDynamicChange = (fieldName: string, value: string) => {
-    setDynamicFormData((prev) => ({
-      ...prev,
-      [fieldName]: value,
-    }))
+    if (fieldName === 'nomor') setErrorNomor('')
+    setDynamicFormData((prev) => {
+      const next = { ...prev, [fieldName]: value }
+      // Isian otomatis: hari lahir dihitung dari tanggal lahir, pukul diisi jam sekarang bila kosong
+      if (fieldName === 'tanggal_lahir') {
+        if (currentConfig?.fields.some((f) => f.auto === 'hari')) {
+          next.hari_lahir = namaHari(value)
+        }
+        if (currentConfig?.fields.some((f) => f.auto === 'pukul') && !next.pukul_lahir) {
+          next.pukul_lahir = jamSekarang()
+        }
+      }
+      return next
+    })
+  }
+
+  // Pukul default = jam sekarang saat jenis surat dibuka (bisa diubah)
+  useEffect(() => {
+    const fieldPukul = currentConfig?.fields.find((f) => f.auto === 'pukul')
+    if (!fieldPukul) return
+    setDynamicFormData((prev) =>
+      prev[fieldPukul.name] ? prev : { ...prev, [fieldPukul.name]: jamSekarang() }
+    )
+  }, [activeTypeQuery])
+
+  const handleReset = () => {
+    setDynamicFormData({})
+    setErrorNomor('')
   }
 
   // Handler SIMPAN ke skema asli: tabel induk `documents` + tabel detail jenis surat
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
     if (!currentConfig) {
@@ -43,6 +85,7 @@ export default function RegistrasiBaruPage() {
     }
 
     setIsSubmitting(true)
+    setErrorNomor('')
 
     try {
       const supabase = createClient()
@@ -81,10 +124,16 @@ export default function RegistrasiBaruPage() {
         else detail[field.name] = value
       }
 
+      // Hanya ada satu nomor di formulir: No. Surat. Nilai yang sama ikut
+      // ditulis ke kolom warisan `nomor_register` agar Modul B (QR/barcode,
+      // pencarian scan) tetap bekerja.
+      header.nomor_register = header.nomor ?? null
+
       // 4. Simpan dokumen induk.
       //    Hanya memakai kolom yang benar-benar ada di tabel `documents`:
-      //    nomor_register, nomor, tanggal, document_type_id, registration_status,
-      //    created_by. Nama/NIK pemohon dibaca dari tabel detail saat ditampilkan.
+      //    nomor (disinkron ke nomor_register), tanggal, document_type_id,
+      //    registration_status, created_by. Nama/NIK pemohon dibaca dari
+      //    tabel detail saat ditampilkan.
       const { data: doc, error: regError } = await supabase
         .from('documents')
         .insert({
@@ -98,7 +147,13 @@ export default function RegistrasiBaruPage() {
 
       if (regError || !doc) {
         console.error('Gagal menyimpan dokumen:', regError)
-        toast('error', 'Gagal menyimpan registrasi', regError?.message ?? 'unknown')
+        if (isNomorGanda(regError)) {
+          setErrorNomor(PESAN_NOMOR_GANDA)
+          toast('error', JUDUL_NOMOR_GANDA, PESAN_NOMOR_GANDA)
+          arahkanKeNomor()
+        } else {
+          toast('error', 'Gagal menyimpan registrasi', 'Periksa kembali isian, lalu coba lagi.')
+        }
         setIsSubmitting(false)
         return
       }
@@ -164,6 +219,7 @@ export default function RegistrasiBaruPage() {
               const newType = e.target.value
               setSelectedType(newType)
               setDynamicFormData({})
+              setErrorNomor('')
               router.push(`/modul-a/registrasi/baru?type=${newType}`)
             }}
             className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer pr-2"
@@ -235,13 +291,32 @@ export default function RegistrasiBaruPage() {
                     </select>
                   ) : (
                     <input
+                      id={`field-${field.name}`}
+                      aria-invalid={field.name === 'nomor' && !!errorNomor}
                       type={field.type || 'text'}
                       value={dynamicFormData[field.name] || ''}
                       onChange={(e) => handleDynamicChange(field.name, e.target.value)}
-                      placeholder={`Masukkan ${field.label.toLowerCase()}...`}
+                      placeholder={
+                        field.auto === 'hari'
+                          ? 'Terisi otomatis dari tanggal lahir'
+                          : `Masukkan ${field.label.toLowerCase()}...`
+                      }
                       required={field.required}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      readOnly={field.auto === 'hari'}
+                      className={
+                        field.auto === 'hari'
+                          ? 'w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm text-slate-600 cursor-not-allowed focus:outline-none'
+                          : field.name === 'nomor' && errorNomor
+                            ? 'w-full px-3 py-2 bg-red-50 border border-red-500 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500'
+                            : 'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600'
+                      }
                     />
+                  )}
+
+                  {field.name === 'nomor' && errorNomor && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                      {errorNomor}
+                    </p>
                   )}
                 </div>
               ))}
@@ -252,8 +327,8 @@ export default function RegistrasiBaruPage() {
             </div>
           )}
 
-          {/* Tombol Simpan */}
-          <div className="pt-5 border-t border-slate-100 flex justify-end gap-3">
+          {/* Tombol Form: Reset, Simpan, Cetak Surat */}
+          <div className="pt-5 border-t border-slate-100 flex flex-wrap justify-end gap-3">
             <Link
               href="/modul-a/registrasi/data"
               className="px-4 py-2.5 border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold transition-colors"
@@ -261,12 +336,20 @@ export default function RegistrasiBaruPage() {
               Batal
             </Link>
             <button
+              type="button"
+              onClick={handleReset}
+              disabled={isSubmitting}
+              className="px-4 py-2.5 border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+            >
+              <RotateCcw className="w-4 h-4" /> Reset
+            </button>
+            <button
               type="submit"
               disabled={isSubmitting}
               className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg text-sm font-semibold flex items-center gap-2 shadow-sm transition-colors"
             >
               <Save className="w-4 h-4" />
-              {isSubmitting ? 'Menyimpan...' : 'Simpan Registrasi'}
+              {isSubmitting ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </div>

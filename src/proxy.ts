@@ -46,10 +46,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
-  if (user && isLoginPage) {
-    return NextResponse.redirect(new URL('/pilih-modul', request.url))
-  }
-
+  // Halaman login selalu tampil saat dibuka, walau sesi masih aktif,
+  // supaya tampilan awal localhost adalah menu login.
   return response
 }
 

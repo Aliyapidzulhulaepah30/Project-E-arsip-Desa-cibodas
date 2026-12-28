@@ -186,8 +186,9 @@ export default function HomePage() {
 
 
                   <p className="max-w-xl text-sm leading-6 text-slate-500">
-                    Pengelolaan surat masuk, surat keluar,
-                    dan arsip administrasi umum kelurahan.
+                    Registrasi surat masuk dan keluar: input data surat baru,
+                    lengkapi dan verifikasi berkas, lihat rekap per jenis dan status,
+                    serta kelola master jenis surat.
                   </p>
 
                 </div>
@@ -205,7 +206,7 @@ export default function HomePage() {
                   </div>
 
                   <span className="text-xs text-slate-400">
-                    Registrasi surat
+                    Input, verifikasi, dan rekap surat
                   </span>
 
                 </div>
@@ -264,8 +265,9 @@ export default function HomePage() {
 
 
                   <p className="max-w-xl text-sm leading-6 text-slate-500">
-                    Pengarsipan surat, scan barcode map/sekat,
-                    dan penyimpanan berkas digital.
+                    Pengarsipan surat terverifikasi: atur map dan sekat, pindah lokasi,
+                    pinjam dan kembalikan surat, tandai surat hilang, unggah berkas
+                    digital, scan barcode, serta cetak label.
                   </p>
 
                 </div>
@@ -283,7 +285,7 @@ export default function HomePage() {
                   </div>
 
                   <span className="text-xs text-slate-400">
-                    Pengarsipan surat
+                    Arsip, lokasi, pinjam, dan berkas digital
                   </span>
 
                 </div>

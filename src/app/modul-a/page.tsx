@@ -4,8 +4,8 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { PageHeader } from '@/components/modul-a/PageHeader'
-import { ambilNomorUrut } from '@/lib/nomor-urut'
 import { registrationStatusLabel, detailEmbedSelect, ambilPemohon } from '@/lib/sk-types'
+import { ambilNomorUrut } from '@/lib/nomor-urut'
 import { 
   FileText, 
   Clock, 
@@ -23,11 +23,11 @@ interface DokumenRingkas {
   id: string
   nomor_register: string | null
   nomor: string | null
-  nomor_urut?: number
   nama_pemohon: string | null
   nik_pemohon: string | null
   tanggal: string | null
   registration_status: string
+  nomor_urut?: number
   document_types?: {
     name: string
   } | null
@@ -84,29 +84,40 @@ export default function DashboardModulA() {
       })
 
       // 2. Ambil 5 data registrasi terbaru
-      const { data, error } = await supabase
-        .from('documents')
-        .select(`
-          id,
-          nomor_register,
-          nomor,
-          tanggal,
-          registration_status,
-          document_types (
-            name,
-            code
-          ),
-          ${detailEmbedSelect()}
-        `)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .limit(5)
-      const urut = await ambilNomorUrut(supabase)
+      //    Embed hanya tabel detail yang jenis suratnya ada di master, supaya
+      //    jenis baru yang tabelnya belum dibuat tidak membuat query gagal.
+      const { data: tipeData } = await supabase.from('document_types').select('code')
+      const kodeTersedia = (tipeData ?? []).map((t) => String(t.code))
+      const embedDetail = detailEmbedSelect(kodeTersedia)
+      const [{ data, error }, urut] = await Promise.all([
+        supabase
+          .from('documents')
+          .select(`
+            id,
+            nomor_register,
+            nomor,
+            tanggal,
+            registration_status,
+            document_types (
+              name,
+              code
+            )${embedDetail ? `,\n            ${embedDetail}` : ''}
+          `)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(5),
+        ambilNomorUrut(supabase)
+      ])
 
       if (!error && data) {
         const rows = (data as unknown as Record<string, unknown>[]).map((row) => {
           const { nama, nik } = ambilPemohon(row)
-          return { ...row, nama_pemohon: nama, nik_pemohon: nik, nomor_urut: urut.get(row.id as string) }
+          return {
+            ...row,
+            nama_pemohon: nama,
+            nik_pemohon: nik,
+            nomor_urut: urut.get(row.id as string)
+          }
         })
         setRecentData(rows as unknown as DokumenRingkas[])
       }
@@ -234,7 +245,7 @@ export default function DashboardModulA() {
             <thead className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-5 py-3.5 w-14">No</th>
-                <th className="px-5 py-3.5">No. Registrasi</th>
+                <th className="px-5 py-3.5">No. Surat</th>
                 <th className="px-5 py-3.5">Jenis Surat</th>
                 <th className="px-5 py-3.5">Pemohon</th>
                 <th className="px-5 py-3.5">Tanggal</th>
@@ -251,11 +262,11 @@ export default function DashboardModulA() {
                   </td>
                 </tr>
               ) : recentData.length > 0 ? (
-                recentData.map((row) => (
+                recentData.map((row, idx) => (
                   <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-5 py-3.5 font-semibold text-slate-500 tabular-nums">{row.nomor_urut ?? '-'}</td>
+                    <td className="px-5 py-3.5 font-semibold text-slate-500 tabular-nums">{row.nomor_urut ?? idx + 1}</td>
                     <td className="px-5 py-3.5 font-mono font-bold text-blue-900">
-                      {row.nomor_register || '-'}
+                      {row.nomor || row.nomor_register || '-'}
                     </td>
                     <td className="px-5 py-3.5">
                       <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-medium text-[11px]">
