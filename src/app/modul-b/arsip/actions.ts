@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { catatAktivitas } from '@/lib/log-aktivitas'
+import { catatLogHapus, pesanLogHapusGagal } from '@/lib/log-hapus'
 import { labelLokasi } from '@/lib/lokasi'
 import type { ArchiveStatus, JenisMap } from '@/types/database'
 
@@ -768,8 +769,8 @@ type BerkasBerikutnya = {
 }
 
 /**
- * Hapus berkas digital milik surat (admin only). Langkah:
- * 1. Cek pengguna login dan berstatus admin (dari tabel `profiles`).
+ * Hapus berkas digital milik surat (admin dan staf). Langkah:
+ * 1. Cek pengguna login dan berstatus admin atau staf (dari tabel `profiles`).
  * 2. Ambil data berkas dari `document_files`.
  * 3. Hapus objek dari bucket `arsip-dokumen`.
  * 4. Hapus baris di `document_files`.
@@ -777,31 +778,22 @@ type BerkasBerikutnya = {
  *    ke berkas lain yang tersisa dan perbarui `documents.file_url`.
  *    Bila tidak ada berkas tersisa, kosongkan `documents.file_url`.
  */
-export async function hapusBerkas(fileId: string): Promise<HasilHapusBerkas> {
+export async function hapusBerkas(fileId: string, alasan: string): Promise<HasilHapusBerkas> {
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
+  const alasanBersih = String(alasan ?? '').trim()
+  if (alasanBersih.length < 5) {
+    return { ok: false, pesan: 'Alasan penghapusan wajib diisi (minimal 5 karakter).' }
+  }
+
   if (!user) {
     return { ok: false, pesan: 'Anda harus login untuk menghapus berkas.' }
   }
 
-  // Cek apakah pengguna adalah admin
-  const { data: profil, error: galatProfil } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (galatProfil) {
-    console.error('Gagal mengambil profil pengguna:', galatProfil.message)
-    return { ok: false, pesan: 'Gagal memeriksa hak akses.' }
-  }
-
-  if (!profil || profil.role !== 'admin') {
-    return { ok: false, pesan: 'Hanya admin yang boleh menghapus berkas.' }
-  }
+  // Semua akun yang sudah login (admin dan staf) boleh menghapus berkas.
 
   const idBersih = fileId?.trim()
   if (!idBersih) {
@@ -811,7 +803,7 @@ export async function hapusBerkas(fileId: string): Promise<HasilHapusBerkas> {
   // Ambil data berkas yang akan dihapus
   const { data: dataBerkas, error: galatBerkas } = await supabase
     .from('document_files')
-    .select('id, document_id, storage_path, file_name, is_primary')
+    .select('*')
     .eq('id', idBersih)
     .maybeSingle()
 
@@ -825,6 +817,19 @@ export async function hapusBerkas(fileId: string): Promise<HasilHapusBerkas> {
   if (!berkas) {
     return { ok: false, pesan: 'Berkas tidak ditemukan. Mungkin sudah dihapus.' }
   }
+
+  // Data surat pemilik berkas, untuk jejak di log hapus.
+  const { data: dokData } = await supabase
+    .from('documents')
+    .select('nomor, nomor_register, document_types (name)')
+    .eq('id', berkas.document_id)
+    .maybeSingle()
+  const dok = dokData as unknown as {
+    nomor: string | null
+    nomor_register: string | null
+    document_types: { name: string } | null
+  } | null
+  const nomorSurat = dok?.nomor ?? dok?.nomor_register ?? null
 
   // Hapus objek dari storage
   const { error: galatStorage } = await supabase.storage
@@ -915,12 +920,32 @@ export async function hapusBerkas(fileId: string): Promise<HasilHapusBerkas> {
     deskripsi: `menghapus berkas ${berkas.file_name}`,
   })
 
+  const log = await catatLogHapus({
+    jenisData: 'berkas',
+    dataId: berkas.id,
+    judul: `Berkas ${berkas.file_name}${nomorSurat ? ` pada surat No. ${nomorSurat}` : ''}`,
+    alasan: alasanBersih,
+    rincian: {
+      nama_berkas: berkas.file_name,
+      jenis_surat: dok?.document_types?.name ?? null,
+      nomor_surat: nomorSurat,
+      berkas_utama: berkas.is_primary,
+    },
+    dataLengkap: {
+      berkas: dataBerkas,
+      surat: { document_id: berkas.document_id, nomor_surat: nomorSurat },
+    },
+  })
+
   revalidatePath('/modul-b/arsip')
   revalidatePath(`/modul-b/arsip/${berkas.document_id}`)
   revalidatePath(`/modul-b/arsipkan/${berkas.document_id}`)
   revalidatePath('/modul-b')
 
-  return { ok: true, pesan: `Berkas ${berkas.file_name} berhasil dihapus.` }
+  if (!log.ok) {
+    return { ok: true, pesan: pesanLogHapusGagal(log.galat) }
+  }
+  return { ok: true, pesan: `Berkas ${berkas.file_name} berhasil dihapus. Riwayat penghapusan tercatat.` }
 }
 
 export type HasilUrlAksesBerkas = {

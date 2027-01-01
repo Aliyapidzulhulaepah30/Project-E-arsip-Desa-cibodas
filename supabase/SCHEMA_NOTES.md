@@ -43,8 +43,14 @@ Seluruh perubahan skema Modul 2 seharusnya ada di satu file:
 
 - `supabase/schema.sql` membuat `documents`, `document_types`, `profiles`,
   `document_logs`, dan 14 tabel detail. RLS: `anon` dicabut seluruh haknya,
-  `authenticated` boleh baca/tambah/ubah, dan DELETE hanya untuk
-  `public.is_admin()`.
+  `authenticated` boleh baca/tambah/ubah, dan DELETE untuk semua akun yang
+  login (admin dan staf). `schema.sql` juga menyesuaikan policy hapus
+  `document_files` dan objek storage bucket `arsip-dokumen` bila tabelnya ada.
+- `log_hapus` menyimpan salinan lengkap data yang dihapus di kolom
+  `data_lengkap` (lewat RPC `catat_hapus`). Pemulihan data penduduk dan surat
+  memakai salinan itu, lalu catatan log dihapus lewat RPC `catat_pulih` agar
+  log tidak menumpuk. Kolom `dipulihkan_*` lama tetap ada untuk catatan yang
+  sudah ditandai dipulihkan sebelumnya; halaman log tidak menampilkannya.
 - `locations` dan `document_files` tidak dibuat oleh `schema.sql`. File
   `supabase/modul-b.sql` yang seharusnya membuat keduanya **belum tersedia di
   repo**; tabelnya sudah ada di project Supabase. Sampai file itu ditambahkan,

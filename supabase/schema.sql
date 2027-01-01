@@ -843,6 +843,135 @@ comment on table public.document_logs is
 
 
 -- =============================================================================
+--  6b. LOG HAPUS (jejak permanen setiap penghapusan data)
+--  Tabel ini TIDAK ikut terhapus saat data dihapus. Semua akun yang sudah
+--  login boleh membaca, supaya setiap akun tahu siapa yang menghapus data.
+--  Baris hanya bisa ditulis lewat fungsi catat_hapus (pelaku diambil dari
+--  auth.uid(), bukan dari kiriman aplikasi). Tidak bisa diubah/dihapus.
+-- =============================================================================
+create table if not exists public.log_hapus (
+  id                  uuid primary key default gen_random_uuid(),
+  jenis_data          text not null,
+  data_id             uuid,
+  judul               text not null,
+  rincian             jsonb not null default '{}'::jsonb,
+  alasan              text not null,
+  dihapus_oleh        uuid references auth.users (id) on delete set null,
+  dihapus_oleh_nama   text,
+  dihapus_oleh_email  text,
+  created_at          timestamptz not null default now()
+);
+
+comment on table public.log_hapus is
+  'Riwayat permanen penghapusan data: siapa yang menghapus, apa yang dihapus, alasan, dan kapan.';
+
+-- Kolom tambahan untuk pemulihan data (aman dijalankan ulang pada tabel lama).
+alter table public.log_hapus
+  add column if not exists data_lengkap       jsonb not null default '{}'::jsonb,
+  add column if not exists dipulihkan_pada    timestamptz,
+  add column if not exists dipulihkan_oleh    uuid references auth.users (id) on delete set null,
+  add column if not exists dipulihkan_oleh_nama text;
+
+comment on column public.log_hapus.data_lengkap is
+  'Salinan lengkap data yang dihapus agar bisa dipulihkan kembali.';
+
+create index if not exists log_hapus_created_at_idx
+  on public.log_hapus (created_at desc);
+
+alter table public.log_hapus enable row level security;
+revoke all on table public.log_hapus from anon, authenticated;
+grant select on table public.log_hapus to authenticated;
+
+drop policy if exists log_hapus_select_authenticated on public.log_hapus;
+create policy log_hapus_select_authenticated on public.log_hapus
+  for select to authenticated using (true);
+
+-- Catat satu penghapusan. Pelaku diambil dari sesi login (auth.uid()).
+-- Versi lama (tanpa data_lengkap) dihapus agar tidak ada fungsi ganda.
+drop function if exists public.catat_hapus(text, uuid, text, jsonb, text);
+
+create or replace function public.catat_hapus(
+  p_jenis_data text,
+  p_data_id uuid,
+  p_judul text,
+  p_rincian jsonb default '{}'::jsonb,
+  p_alasan text default null,
+  p_data_lengkap jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_id uuid;
+  v_nama text;
+  v_email text;
+  v_alasan text := trim(coalesce(p_alasan, ''));
+begin
+  if auth.uid() is null then
+    raise exception 'Harus login untuk mencatat riwayat penghapusan';
+  end if;
+  if length(v_alasan) < 5 then
+    raise exception 'Alasan penghapusan wajib diisi (minimal 5 karakter)';
+  end if;
+  if coalesce(trim(p_judul), '') = '' then
+    raise exception 'Keterangan data yang dihapus wajib diisi';
+  end if;
+
+  select p.full_name, coalesce(p.email, u.email)
+    into v_nama, v_email
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where u.id = auth.uid();
+
+  insert into public.log_hapus (
+    jenis_data, data_id, judul, rincian, data_lengkap, alasan,
+    dihapus_oleh, dihapus_oleh_nama, dihapus_oleh_email
+  ) values (
+    trim(p_jenis_data), p_data_id, trim(p_judul), coalesce(p_rincian, '{}'::jsonb),
+    coalesce(p_data_lengkap, '{}'::jsonb), v_alasan,
+    auth.uid(), v_nama, v_email
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.catat_hapus(text, uuid, text, jsonb, text, jsonb) from public;
+grant execute on function public.catat_hapus(text, uuid, text, jsonb, text, jsonb) to authenticated;
+
+-- Hapus satu catatan hapus setelah datanya dipulihkan, supaya log tidak
+-- menumpuk. Kolom pemulihan lama tetap ada untuk catatan yang sudah ditandai
+-- dipulihkan sebelum perubahan ini.
+create or replace function public.catat_pulih(p_log_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_ids uuid[];
+begin
+  if auth.uid() is null then
+    raise exception 'Harus login untuk memulihkan data';
+  end if;
+
+  select array_agg(id) into v_ids from public.log_hapus where id = p_log_id;
+  if v_ids is null then
+    raise exception 'Catatan hapus tidak ditemukan';
+  end if;
+
+  delete from public.log_hapus where id = p_log_id;
+end;
+$$;
+
+revoke all on function public.catat_pulih(uuid) from public;
+grant execute on function public.catat_pulih(uuid) to authenticated;
+
+
+-- =============================================================================
 --  7. FUNGSI BANTU
 -- =============================================================================
 
@@ -949,7 +1078,7 @@ create trigger profiles_prevent_role_escalation
 --    - Peran `anon` TIDAK diberi grant sama sekali -> anon key tidak bisa
 --      membaca/mengubah PII (NIK, alamat, no KK) walau RLS dilewati.
 --    - Peran `authenticated` boleh baca/tambah/ubah.
---    - DELETE hanya admin (kolom profiles.role = 'admin').
+--    - DELETE boleh semua akun login (admin dan staf).
 --    - Master data (document_types) dan profiles ditulis hanya oleh admin.
 --
 --  Catatan: RLS hanya berlaku untuk peran non-owner. Service role / pemilik
@@ -999,11 +1128,12 @@ begin
       t || '_update_authenticated', t
     );
 
-    -- DELETE: HANYA admin
+    -- DELETE: semua akun yang sudah login (admin dan staf)
     execute format('drop policy if exists %I on public.%I', t || '_delete_admin', t);
+    execute format('drop policy if exists %I on public.%I', t || '_delete_authenticated', t);
     execute format(
-      'create policy %I on public.%I for delete to authenticated using (public.is_admin())',
-      t || '_delete_admin', t
+      'create policy %I on public.%I for delete to authenticated using (true)',
+      t || '_delete_authenticated', t
     );
 
   end loop;
@@ -1045,6 +1175,26 @@ create policy profiles_admin_all on public.profiles
   for all to authenticated
   using (public.is_admin())
   with check (public.is_admin());
+
+-- 10.4 document_files dan berkas storage — hapus boleh admin dan staf
+--  Tabel document_files dibuat di luar schema.sql. Bagian ini hanya berjalan
+--  bila tabelnya sudah ada.
+do $$
+begin
+  if to_regclass('public.document_files') is not null then
+    execute 'alter table public.document_files enable row level security';
+    execute 'revoke all on table public.document_files from anon';
+    execute 'grant select, insert, update, delete on table public.document_files to authenticated';
+    execute 'drop policy if exists document_files_delete_admin on public.document_files';
+    execute 'drop policy if exists document_files_delete_authenticated on public.document_files';
+    execute 'create policy document_files_delete_authenticated on public.document_files for delete to authenticated using (true)';
+  end if;
+
+  if to_regclass('storage.objects') is not null then
+    execute 'drop policy if exists arsip_dokumen_delete_authenticated on storage.objects';
+    execute 'create policy arsip_dokumen_delete_authenticated on storage.objects for delete to authenticated using (bucket_id = ''arsip-dokumen'')';
+  end if;
+end $$;
 
 
 -- =============================================================================
@@ -1098,14 +1248,14 @@ on conflict (code) do update
 --    where schemaname = 'public'
 --    order by tablename, cmd;
 --
---  12.4 Cek belum ada baris profiles berole admin yang membuat delete mustahil.
+--  12.4 Cek profil akun yang boleh menghapus (admin atau staf).
 --
---    select id, email, role from public.profiles where role = 'admin';
+--    select id, email, role from public.profiles where role in ('admin', 'staf');
 --
 --  12.5 PENTING — ADMIN PERTAMA.
---       Selama belum ada baris di public.profiles dengan role = 'admin',
---       TIDAK ADA satu pun pengguna yang bisa menghapus data (policy delete
---       memakai is_admin()). Setelah user dibuat lewat Supabase Auth,
+--       Semua akun login (admin dan staf) boleh menghapus data, tetapi tetap
+--       perlu punya baris di public.profiles. Setelah user dibuat lewat
+--       Supabase Auth,
 --       jalankan sekali (isi id dari Auth -> Users):
 --
 --    insert into public.profiles (id, email, role)

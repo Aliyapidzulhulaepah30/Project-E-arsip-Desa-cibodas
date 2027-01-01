@@ -40,7 +40,8 @@ export async function proxy(request: NextRequest) {
   // /modul-a dan /modul-b sama-sama wajib login.
   const butuhLogin =
     request.nextUrl.pathname.startsWith('/modul-a') ||
-    request.nextUrl.pathname.startsWith('/modul-b')
+    request.nextUrl.pathname.startsWith('/modul-b') ||
+    request.nextUrl.pathname.startsWith('/log-hapus')
 
   if (!user && !isLoginPage && butuhLogin) {
     return NextResponse.redirect(new URL('/login', request.url))

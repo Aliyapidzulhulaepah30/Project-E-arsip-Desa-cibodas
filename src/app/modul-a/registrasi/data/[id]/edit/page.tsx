@@ -9,6 +9,7 @@ import { namaHari, jamSekarang } from '@/lib/tanggal-hari'
 import { cariPendudukByNama, isFieldNama, isianDariPenduduk, type PendudukCocok } from '@/lib/cari-penduduk'
 import { PETA_KOLOM_PENDUDUK } from '@/lib/penduduk-kolom'
 import { alamatLengkap } from '@/lib/surat-format'
+import { periksaKelengkapan } from '@/lib/kelengkapan-surat'
 import { useFeedback } from '@/components/ui/Feedback'
 import {
   ArrowLeft,
@@ -23,7 +24,6 @@ import {
   ListFilter,
   ShieldCheck,
   FileX,
-  Check,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -246,7 +246,9 @@ export default function EditSuratPage() {
 
   // State formulir: semua field (header + detail) disimpan per nama kolom
   const [values, setValues] = useState<Record<string, string>>({})
-  const [status, setStatus] = useState('lengkap')
+  // Persetujuan terverifikasi (manual). Status lengkap/belum dihitung otomatis
+  // dari kelengkapan isian formulir.
+  const [diverifikasi, setDiverifikasi] = useState(false)
   // Salinan nilai awal (saat dimuat) untuk membuat catatan perubahan
   const [awal, setAwal] = useState<{ values: Record<string, string>; status: string } | null>(null)
 
@@ -395,9 +397,10 @@ export default function EditSuratPage() {
           setSkConfig(cfg)
           setKolomHeader(Object.keys(doc as unknown as Record<string, unknown>))
           setKolomDetail(detail ? Object.keys(detail) : null)
+          const statusAwal = normalisasiStatus(doc.registration_status || 'belum_lengkap')
           setValues(nilaiAwal)
-          setStatus(normalisasiStatus(doc.registration_status || 'lengkap'))
-          setAwal({ values: nilaiAwal, status: normalisasiStatus(doc.registration_status || 'lengkap') })
+          setDiverifikasi(statusAwal === 'terverifikasi')
+          setAwal({ values: nilaiAwal, status: statusAwal })
         }
       } catch (err) {
         console.error('Error fetching edit data:', err)
@@ -466,11 +469,18 @@ export default function EditSuratPage() {
         }
         payloadHeader[f.name] = keNilai(f)
       }
+      // Status mengikuti kelengkapan isian: lengkap bila semua kolom
+      // terisi, belum_lengkap bila masih ada yang kosong. Terverifikasi tetap
+      // pilihan manual dan hanya berlaku saat isian sudah lengkap.
+      const { status: statusOtomatis } = periksaKelengkapan(skConfig, values)
+      const statusSimpan =
+        diverifikasi && statusOtomatis === 'lengkap' ? 'terverifikasi' : statusOtomatis
+
       const { error } = await supabase
         .from('documents')
         .update({
           ...payloadHeader,
-          registration_status: status,
+          registration_status: statusSimpan,
           updated_at: new Date().toISOString(),
         })
         .eq('id', idDokumen)
@@ -507,8 +517,8 @@ export default function EditSuratPage() {
       const potong = (t: string) => (t.length > 40 ? t.slice(0, 40) + '…' : t) || '(kosong)'
       const label = (v: string) => STATUS_OPTIONS.find((o) => o.value === v)?.label ?? v
       const perubahan: string[] = []
-      if (awal && awal.status !== status) {
-        perubahan.push(`Status: ${label(awal.status)} → ${label(status)}`)
+      if (awal && awal.status !== statusSimpan) {
+        perubahan.push(`Status: ${label(awal.status)} → ${label(statusSimpan)}`)
       }
       for (const f of skConfig?.fields ?? []) {
         const lama = awal?.values[f.name] ?? ''
@@ -597,7 +607,10 @@ export default function EditSuratPage() {
     )
   }
 
-  const statusAktif = normalisasiStatus(status)
+  const hasilKelengkapan = periksaKelengkapan(skConfig, values)
+  const statusOtomatis = hasilKelengkapan.status
+  const statusAktif =
+    diverifikasi && statusOtomatis === 'lengkap' ? 'terverifikasi' : statusOtomatis
   const statusInfo = STATUS_OPTIONS.find((o) => o.value === statusAktif)
   const fieldHeader = skConfig?.fields.filter((f) => f.table === 'header') ?? []
   const fieldDetail = skConfig?.fields.filter((f) => f.table === 'detail') ?? []
@@ -658,63 +671,56 @@ export default function EditSuratPage() {
 
         {/* Kartu isi */}
         <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
-          {/* Bagian 1: status verifikasi */}
+          {/* Bagian 1: status kelengkapan (otomatis) + verifikasi manual */}
           <section className="space-y-5 px-5 py-6 sm:px-6 md:px-7">
             <SectionHeading
               icon={ShieldCheck}
-              title="Status Verifikasi Dokumen"
-              description="Pilih status yang sesuai dengan kondisi berkas saat ini."
+              title="Status Kelengkapan Dokumen"
+              description="Status dihitung otomatis dari isian formulir: Lengkap bila semua kolom terisi, Belum Lengkap bila masih ada kolom yang kosong."
             />
 
-            <div
-              role="radiogroup"
-              aria-label="Status verifikasi dokumen"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-            >
-              {STATUS_OPTIONS.map((opt) => {
-                const selected = statusAktif === opt.value
-                const Icon = opt.icon
-                return (
+            {statusInfo && (
+              <div
+                className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-start sm:justify-between ${statusInfo.badge}`}
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${statusInfo.iconActive}`}
+                  >
+                    <statusInfo.icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold">{statusInfo.label}</p>
+                    <p className="mt-0.5 text-xs leading-snug opacity-80">{statusInfo.desc}</p>
+                    {hasilKelengkapan.kurang.length > 0 ? (
+                      <p className="mt-1.5 text-xs leading-snug">
+                        Kolom belum diisi:{' '}
+                        <strong>{hasilKelengkapan.kurang.map((f) => f.label).join(', ')}</strong>
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs leading-snug">
+                        Semua kolom sudah terisi.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {statusOtomatis === 'lengkap' && (
                   <button
-                    key={opt.value}
                     type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => setStatus(opt.value)}
-                    className={`relative flex min-h-[96px] flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/25 ${
-                      selected
-                        ? opt.active
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                    onClick={() => setDiverifikasi((v) => !v)}
+                    className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold shadow-sm transition-colors ${
+                      diverifikasi
+                        ? 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <span
-                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                        selected ? opt.iconActive : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <span>
-                      <span
-                        className={`block text-sm font-semibold ${
-                          selected ? 'text-slate-900' : 'text-slate-700'
-                        }`}
-                      >
-                        {opt.label}
-                      </span>
-                      <span className="mt-0.5 block text-xs leading-snug text-slate-500">
-                        {opt.desc}
-                      </span>
-                    </span>
-                    {selected && (
-                      <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white">
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </span>
-                    )}
+                    <FileCheck className="h-4 w-4" />
+                    {diverifikasi ? 'Batalkan Verifikasi' : 'Tandai Terverifikasi'}
                   </button>
-                )
-              })}
-            </div>
+                )}
+              </div>
+            )}
           </section>
 
           {/* Bagian 2: data registrasi (tabel induk) */}

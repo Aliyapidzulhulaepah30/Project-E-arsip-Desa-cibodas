@@ -4,7 +4,9 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { catatAktivitas } from '@/lib/log-aktivitas'
+import { catatLogHapus, pesanLogHapusGagal } from '@/lib/log-hapus'
 import { formatNomorSurat, getSkType } from '@/lib/sk-types'
+import { periksaKelengkapan } from '@/lib/kelengkapan-surat'
 
 type PayloadRegistrasi = {
   code: string
@@ -160,6 +162,17 @@ export async function simpanRegistrasiSurat(payload: PayloadRegistrasi): Promise
 
   if (!baris) return { ok: false, error: 'Gagal membuat nomor surat.' }
 
+  // Status otomatis: lengkap bila semua kolom pada form terisi (tidak ada yang kosong).
+  const isian = { ...payload.header, ...payload.detail }
+  const { status: statusAwal } = periksaKelengkapan(config, isian)
+  if (statusAwal === 'lengkap') {
+    await supabase
+      .from('documents')
+      .update({ registration_status: 'lengkap', updated_at: new Date().toISOString() })
+      .eq('id', baris.dokumen_id)
+      .eq('registration_status', 'belum_lengkap')
+  }
+
   await catatAktivitas({
     documentId: baris.dokumen_id,
     userId: user.id,
@@ -250,16 +263,87 @@ export async function updateDokumen(id: string, formData: FormData) {
   redirect('/modul-a/registrasi/data')
 }
 
-export async function hapusDokumen(formData: FormData) {
+export type HasilHapusData = { ok: boolean; pesan: string }
+
+/**
+ * Hapus surat beserta rinciannya (semua akun yang login: admin dan staf). Alasan penghapusan wajib
+ * diisi. Setelah surat terhapus, jejak penghapusan (pelaku, data, alasan,
+ * waktu) dicatat permanen di tabel log_hapus agar diketahui semua akun.
+ */
+export async function hapusDokumen(formData: FormData): Promise<HasilHapusData> {
   const supabase = await createClient()
-  const id = formData.get('id') as string
-  const detailTable = formData.get('detail_table') as string
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { ok: false, pesan: 'Sesi berakhir. Silakan login kembali.' }
+
+  const id = String(formData.get('id') ?? '').trim()
+  const detailTableInput = String(formData.get('detail_table') ?? '').trim()
+  const alasan = String(formData.get('alasan') ?? '').trim()
+
+  if (!id) return { ok: false, pesan: 'ID surat tidak valid.' }
+  if (alasan.length < 5) {
+    return { ok: false, pesan: 'Alasan penghapusan wajib diisi (minimal 5 karakter).' }
+  }
+
+  // Semua akun yang sudah login (admin dan staf) boleh menghapus data surat.
+
+  // Ambil data surat lengkap dulu untuk disimpan sebagai jejak di log hapus.
+  const { data: docData, error: galatDoc } = await supabase
+    .from('documents')
+    .select('*, document_types (name, code)')
+    .eq('id', id)
+    .maybeSingle()
+  if (galatDoc) return { ok: false, pesan: `Gagal membaca data surat: ${galatDoc.message}` }
+  if (!docData) return { ok: false, pesan: 'Surat tidak ditemukan. Mungkin sudah dihapus.' }
+
+  const doc = docData as unknown as {
+    id: string
+    nomor: string | null
+    nomor_register: string | null
+    tanggal: string | null
+    registration_status: string
+    document_types: { name: string; code: string } | null
+  }
+  const config = getSkType(doc.document_types?.code ?? '')
+  const detailTable = detailTableInput || config?.detailTable || ''
+
+  // Salinan baris dokumen tanpa relasi embed agar bisa dimasukkan ulang saat dipulihkan.
+  const { document_types: _jenisEmbed, ...dokumenSnapshot } = docData as unknown as Record<string, unknown>
+  void _jenisEmbed
+
+  let detail: Record<string, unknown> | null = null
+  if (detailTable) {
+    const { data: detailData } = await supabase
+      .from(detailTable)
+      .select('*')
+      .eq('document_id', id)
+      .maybeSingle()
+    detail = (detailData as Record<string, unknown> | null) ?? null
+  }
+
+  const teksDetail = (kolom?: string) => {
+    if (!kolom || !detail) return null
+    const nilai = detail[kolom]
+    if (nilai === null || nilai === undefined) return null
+    const teks = String(nilai).trim()
+    return teks === '' ? null : teks
+  }
+  const namaPemohon = teksDetail(config?.namaColumn)
+  const nikPemohon = teksDetail(config?.nikColumn)
+  const nomorSurat = doc.nomor ?? doc.nomor_register ?? null
+  const jenisNama = doc.document_types?.name ?? 'Surat'
+
+  const judul =
+    `${jenisNama}` +
+    (nomorSurat ? ` No. ${nomorSurat}` : '') +
+    (namaPemohon ? ` a.n. ${namaPemohon}` : '')
 
   // T-8.4 (Modul B): kumpulkan path berkas digital dulu agar objek di bucket
   // privat tidak tertinggal setelah dokumen dihapus.
   const { data: dataBerkas, error: galatBerkas } = await supabase
     .from('document_files')
-    .select('storage_path')
+    .select('*')
     .eq('document_id', id)
 
   if (galatBerkas) {
@@ -274,14 +358,33 @@ export async function hapusDokumen(formData: FormData) {
     )
   )
 
+  const { data: logSurat } = await supabase
+    .from('document_logs')
+    .select('*')
+    .eq('document_id', id)
+
   // Hapus log & detail dulu supaya tidak kena constraint FK, baru header.
   await supabase.from('document_logs').delete().eq('document_id', id)
   if (detailTable) await supabase.from(detailTable).delete().eq('document_id', id)
 
-  const { error } = await supabase.from('documents').delete().eq('id', id)
+  const { data: terhapus, error } = await supabase
+    .from('documents')
+    .delete()
+    .eq('id', id)
+    .select('id')
+
   if (error) {
     console.error('Gagal menghapus dokumen:', error.message)
-  } else if (pathBerkas.length > 0) {
+    return { ok: false, pesan: `Gagal menghapus surat: ${error.message}` }
+  }
+  if (!terhapus || terhapus.length === 0) {
+    return {
+      ok: false,
+      pesan: 'Surat tidak dapat dihapus. Pastikan akun Anda terdaftar di profil aplikasi.',
+    }
+  }
+
+  if (pathBerkas.length > 0) {
     // Baru hapus objek setelah baris dokumen benar-benar terhapus.
     const { error: galatStorage } = await supabase.storage
       .from('arsip-dokumen')
@@ -295,8 +398,36 @@ export async function hapusDokumen(formData: FormData) {
     }
   }
 
+  const log = await catatLogHapus({
+    jenisData: 'surat',
+    dataId: id,
+    judul,
+    alasan,
+    rincian: {
+      jenis_surat: jenisNama,
+      nomor_surat: nomorSurat,
+      nama_pemohon: namaPemohon,
+      nik_pemohon: nikPemohon,
+      tanggal_registrasi: doc.tanggal,
+      status_registrasi: doc.registration_status,
+      jumlah_berkas_dihapus: pathBerkas.length,
+    },
+    dataLengkap: {
+      dokumen: dokumenSnapshot,
+      detail_table: detailTable || null,
+      detail,
+      log_surat: logSurat ?? [],
+      berkas: dataBerkas ?? [],
+    },
+  })
+
   revalidatePath('/modul-a/registrasi/data')
   revalidatePath('/modul-a')
+
+  if (!log.ok) {
+    return { ok: true, pesan: pesanLogHapusGagal(log.galat) }
+  }
+  return { ok: true, pesan: 'Surat beserta rinciannya dihapus permanen. Riwayat penghapusan tercatat.' }
 }
 
 export async function tandaiLengkap(formData: FormData) {

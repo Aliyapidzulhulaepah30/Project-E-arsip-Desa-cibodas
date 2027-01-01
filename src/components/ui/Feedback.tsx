@@ -12,8 +12,10 @@ export type ConfirmOptions = {
   confirmLabel?: string
   cancelLabel?: string
   tone?: 'danger' | 'primary'
-  /** Dijalankan saat tombol konfirmasi ditekan; dialog menampilkan loading sampai selesai. */
-  onConfirm?: () => Promise<void> | void
+  /** Wajib minta alasan (mis. sebelum menghapus data). Minimal 5 karakter. */
+  needReason?: boolean
+  /** Dijalankan saat tombol konfirmasi ditekan; menerima alasan bila needReason. */
+  onConfirm?: (alasan: string) => Promise<void> | void
 }
 
 type Ctx = {
@@ -41,6 +43,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [dialog, setDialog] = useState<ConfirmOptions | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reason, setReason] = useState('')
   const nextId = useRef(1)
   const cancelRef = useRef<HTMLButtonElement>(null)
 
@@ -55,7 +58,10 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 220)
   }, [])
 
-  const confirm = useCallback((opts: ConfirmOptions) => setDialog(opts), [])
+  const confirm = useCallback((opts: ConfirmOptions) => {
+    setReason('')
+    setDialog(opts)
+  }, [])
 
   const tutup = useCallback(() => {
     if (!busy) setDialog(null)
@@ -75,7 +81,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     if (!dialog) return
     setBusy(true)
     try {
-      await dialog.onConfirm?.()
+      await dialog.onConfirm?.(reason.trim())
     } finally {
       setBusy(false)
       setDialog(null)
@@ -83,6 +89,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   }
 
   const danger = dialog?.tone === 'danger'
+  const alasanKurang = !!dialog?.needReason && reason.trim().length < 5
 
   return (
     <FeedbackContext.Provider value={{ toast, confirm }}>
@@ -158,6 +165,25 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                 )}
               </div>
             </div>
+            {dialog.needReason && (
+              <div className="px-6 pb-4">
+                <label htmlFor="fb-alasan-hapus" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Alasan penghapusan <span className="text-red-600">*</span>
+                </label>
+                <textarea
+                  id="fb-alasan-hapus"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={3}
+                  disabled={busy}
+                  placeholder="Contoh: data salah input, duplikat, atau permintaan warga"
+                  className="w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:opacity-60"
+                />
+                <p className={`mt-1 text-[11px] ${alasanKurang ? 'text-red-600' : 'text-slate-400'}`}>
+                  Wajib diisi, minimal 5 karakter. Alasan dan nama akun Anda akan tercatat di log hapus.
+                </p>
+              </div>
+            )}
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end">
               <button
                 ref={cancelRef}
@@ -169,7 +195,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 onClick={jalankan}
-                disabled={busy}
+                disabled={busy || alasanKurang}
                 className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-70 ${
                   danger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-700 hover:bg-brand-800'
                 }`}

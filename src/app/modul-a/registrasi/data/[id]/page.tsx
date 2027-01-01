@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { getSkType, type FieldConfig } from '@/lib/sk-types'
 import { useFeedback } from '@/components/ui/Feedback'
+import { hapusDokumen } from '../../actions'
 import {
   ArrowLeft,
   RefreshCw,
@@ -282,30 +283,26 @@ export default function DetailDokumenPage() {
       title: 'Hapus surat ini?',
       tone: 'danger',
       confirmLabel: 'Ya, hapus permanen',
+      needReason: true,
       message: (
         <>
           Surat <strong className="text-slate-700">{data.jenis_surat?.nama_jenis}</strong>
           {data.no_surat && <> No. <span className="font-mono">{data.no_surat}</span></>}
           {data.nama_pemohon && <> atas nama <strong className="text-slate-700">{data.nama_pemohon}</strong></>} beserta
-          seluruh rincian dan riwayatnya akan dihapus permanen dan tidak bisa dikembalikan.
+          seluruh rincian dan riwayatnya akan dihapus permanen dan tidak bisa dikembalikan. Nama akun
+          Anda, alasan, dan waktu penghapusan akan tercatat di log hapus.
         </>
       ),
-      onConfirm: async () => {
-        const supabase = createClient()
-        const { data: terhapus, error } = await supabase
-          .from('documents')
-          .delete()
-          .eq('id', data.id_registrasi)
-          .select('id')
-        if (error) {
-          toast('error', 'Gagal menghapus surat', error.message)
+      onConfirm: async (alasan) => {
+        const formData = new FormData()
+        formData.set('id', data.id_registrasi)
+        formData.set('alasan', alasan)
+        const hasil = await hapusDokumen(formData)
+        if (!hasil.ok) {
+          toast('error', 'Gagal menghapus surat', hasil.pesan)
           return
         }
-        if (!terhapus || terhapus.length === 0) {
-          toast('error', 'Surat tidak dapat dihapus', 'Surat yang sudah terverifikasi dikunci dan tidak bisa dihapus.')
-          return
-        }
-        toast('success', 'Surat dihapus', 'Data surat berhasil dihapus permanen.')
+        toast('success', 'Surat dihapus', hasil.pesan)
         router.push('/modul-a/registrasi/data')
         router.refresh()
       },

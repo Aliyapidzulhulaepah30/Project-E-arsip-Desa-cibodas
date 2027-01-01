@@ -147,6 +147,55 @@ Melengkapi Modul B untuk pengarsipan surat.
   "Betul benar keluarga Kurang Mampu".
 - Jalankan ulang `supabase/schema.sql` di Supabase SQL Editor agar kolom baru ada.
 
+## 12. Log Hapus Data dengan Alasan (Keamanan Data)
+
+- Menambah tabel `log_hapus` di database untuk menyimpan jejak permanen
+  setiap penghapusan data. Log tidak ikut terhapus saat data dihapus.
+- Setiap penghapusan wajib mengisi **alasan** (minimal 5 karakter) lewat
+  dialog konfirmasi.
+- Log mencatat: akun yang menghapus (nama dan email), judul data yang
+  dihapus, rincian data, alasan, dan waktu penghapusan.
+- Pelaku diambil dari sesi login di database lewat fungsi `catat_hapus`,
+  jadi tidak bisa dipalsukan dari aplikasi. Log tidak bisa diubah atau
+  dihapus dari aplikasi.
+- Semua akun yang login bisa membaca log lewat halaman **Log Hapus Data**
+  (`/log-hapus`). Menu tersedia di sidebar Modul A dan Modul B.
+- Penghapusan yang dicatat: data surat (Modul A), data penduduk, berkas
+  digital (Modul B), dan berkas arsip per tahun (Backup).
+- Admin dan staf sama-sama boleh menghapus data. Aturan DELETE di RLS
+  database diubah dari khusus admin menjadi semua akun yang login.
+- Cek peran di server action penghapusan dihapus. Semua akun yang sudah
+  login boleh menghapus, jadi akun staf tidak lagi ditolak dengan pesan
+  "Anda tidak punya hak" walau baris profilnya belum ada atau perannya beda.
+- Halaman Backup Data dan unduh backup bisa dibuka semua akun yang login
+  agar staf bisa menghapus berkas per tahun. Kelola Akun tetap khusus admin.
+- Halaman **Log Hapus Data** kini menampilkan daftar per baris (waktu, jenis,
+  data, dihapus oleh, alasan, status). Klik baris atau tombol **Lihat** untuk
+  membuka rincian lengkap catatan.
+- Data yang dihapus kini disimpan salinan lengkapnya di kolom `data_lengkap`
+  pada `log_hapus`. Data penduduk dan data surat (beserta rincian dan log
+  surat) bisa dipulihkan kembali lewat tombol **Pulihkan Data** di halaman log.
+- Status pemulihan dicatat lewat fungsi `catat_pulih` (`dipulihkan_pada`,
+  `dipulihkan_oleh`).
+- Berkas digital dan berkas arsip tahunan tidak bisa dipulihkan karena berkas
+  fisiknya sudah dihapus dari penyimpanan. Catatan lama sebelum perubahan ini
+  belum punya salinan lengkap sehingga belum bisa dipulihkan.
+- Catatan log yang datanya sudah dipulihkan langsung dihapus dari `log_hapus`
+  sehingga log tidak menumpuk. Catatan lama yang sudah berstatus dipulihkan
+  juga tidak ditampilkan lagi di daftar.
+- Status registrasi kini otomatis mengikuti kelengkapan isian formulir:
+  **Lengkap** bila semua kolom terisi, **Belum Lengkap** bila ada satu kolom
+  saja yang kosong. Di halaman registrasi baru dan edit, status tampil
+  otomatis beserta daftar kolom yang belum diisi. Pilihan
+  Terverifikasi tetap manual dan hanya bisa dipilih saat isian sudah lengkap.
+  Perubahan ada di `src/lib/kelengkapan-surat.ts`,
+  `src/app/modul-a/registrasi/actions.ts`,
+  `src/app/modul-a/registrasi/baru/page.tsx`, dan
+  `src/app/modul-a/registrasi/data/[id]/edit/page.tsx`.
+- Jalankan ulang `supabase/schema.sql` di Supabase SQL Editor agar tabel
+  `log_hapus`, fungsi `catat_hapus` versi baru, `catat_pulih`, dan kolom
+  pemulihan tersedia.
+
 ---
 
 ## Ringkasan

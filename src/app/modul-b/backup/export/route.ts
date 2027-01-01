@@ -17,26 +17,7 @@ export async function GET(request: Request) {
     )
   }
 
-  const { data: profil, error: galatProfil } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (galatProfil) {
-    console.error('Gagal memeriksa peran admin untuk backup:', galatProfil.message)
-    return NextResponse.json(
-      { ok: false, pesan: 'Gagal memeriksa hak akses.' },
-      { status: 500 }
-    )
-  }
-
-  if (!profil || profil.role !== 'admin') {
-    return NextResponse.json(
-      { ok: false, pesan: 'Hanya admin yang boleh mengunduh backup.' },
-      { status: 403 }
-    )
-  }
+  // Semua akun yang sudah login (admin dan staf) boleh mengunduh backup.
 
   const parameterTahun = new URL(request.url).searchParams.get('tahun') ?? ''
   if (!/^\d{4}$/.test(parameterTahun)) {

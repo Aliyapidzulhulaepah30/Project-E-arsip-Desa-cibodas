@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { daftarBerkasTahun, formatUkuran } from '@/lib/backup-tahunan-modul-b'
+import { catatLogHapus, pesanLogHapusGagal } from '@/lib/log-hapus'
 
 const BUCKET_ARSIP = 'arsip-dokumen'
 const UKURAN_KELOMPOK = 100
@@ -25,11 +26,19 @@ function bagiKelompok<T>(daftar: T[], ukuran: number): T[][] {
 /**
  * Hapus semua berkas digital (objek di bucket + baris document_files) milik
  * surat tahun tertentu agar penyimpanan aplikasi lega. Data surat, sekat, dan
- * riwayat tetap ada; hanya isi berkasnya yang dihapus. Khusus admin.
+ * riwayat tetap ada; hanya isi berkasnya yang dihapus. Admin dan staf.
  */
-export async function hapusBerkasTahun(tahun: number): Promise<HasilHapusBerkasTahun> {
+export async function hapusBerkasTahun(
+  tahun: number,
+  alasan: string
+): Promise<HasilHapusBerkasTahun> {
   if (!Number.isInteger(tahun) || tahun < 1900 || tahun > 2999) {
     return { ok: false, pesan: 'Tahun tidak valid.' }
+  }
+
+  const alasanBersih = String(alasan ?? '').trim()
+  if (alasanBersih.length < 5) {
+    return { ok: false, pesan: 'Alasan penghapusan wajib diisi (minimal 5 karakter).' }
   }
 
   const supabase = await createClient()
@@ -41,20 +50,7 @@ export async function hapusBerkasTahun(tahun: number): Promise<HasilHapusBerkasT
     return { ok: false, pesan: 'Anda harus login untuk menghapus berkas.' }
   }
 
-  const { data: profil, error: galatProfil } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (galatProfil) {
-    console.error('Gagal memeriksa peran admin untuk hapus berkas tahun:', galatProfil.message)
-    return { ok: false, pesan: 'Gagal memeriksa hak akses.' }
-  }
-
-  if (!profil || profil.role !== 'admin') {
-    return { ok: false, pesan: 'Hanya admin yang boleh menghapus berkas.' }
-  }
+  // Semua akun yang sudah login (admin dan staf) boleh menghapus berkas.
 
   let dataTahun
   try {
@@ -132,6 +128,20 @@ export async function hapusBerkasTahun(tahun: number): Promise<HasilHapusBerkasT
     }
   }
 
+  const log = await catatLogHapus({
+    jenisData: 'backup',
+    dataId: null,
+    judul: `Semua berkas arsip tahun ${tahun}`,
+    alasan: alasanBersih,
+    rincian: {
+      tahun,
+      jumlah_berkas_dihapus: berkas.length,
+      total_ukuran: formatUkuran(totalUkuran),
+      jumlah_surat_terdampak: suratTerdampak.length,
+    },
+    dataLengkap: { berkas },
+  })
+
   revalidatePath('/modul-b/backup')
   revalidatePath('/modul-b/arsip')
   revalidatePath('/modul-b')
@@ -139,7 +149,9 @@ export async function hapusBerkasTahun(tahun: number): Promise<HasilHapusBerkasT
 
   return {
     ok: true,
-    pesan: `${berkas.length} berkas tahun ${tahun} (${formatUkuran(totalUkuran)}) berhasil dihapus. Data surat dan riwayat tetap ada.`,
+    pesan: log.ok
+      ? `${berkas.length} berkas tahun ${tahun} (${formatUkuran(totalUkuran)}) berhasil dihapus. Data surat dan riwayat tetap ada.`
+      : `${berkas.length} berkas tahun ${tahun} (${formatUkuran(totalUkuran)}) berhasil dihapus. ${pesanLogHapusGagal(log.galat)}`,
     jumlahBerkas: berkas.length,
     totalUkuran,
   }

@@ -24,7 +24,8 @@ import {
   ArrowRight,
   BarChart3,
   Users,
-  DatabaseBackup
+  DatabaseBackup,
+  Trash2
 } from 'lucide-react'
 import { logout } from '@/app/modul-a/akun/actions'
 
@@ -84,7 +85,8 @@ const NAVIGASI_MODUL_A: NavGroup[] = [
   {
     group: 'PENGATURAN',
     items: [
-      { name: 'Profil Akun', href: '/modul-a/akun', icon: User }
+      { name: 'Profil Akun', href: '/modul-a/akun', icon: User },
+      { name: 'Log Hapus Data', href: '/log-hapus', icon: Trash2 }
     ]
   }
 ]
@@ -93,13 +95,12 @@ const NAVIGASI_MODUL_A: NavGroup[] = [
 function buatNavigasiModulB(isAdmin: boolean): NavGroup[] {
   const pengaturan: NavItem[] = [
     { name: 'Profil Akun', href: '/modul-b/akun', icon: User },
+    { name: 'Log Hapus Data', href: '/log-hapus', icon: Trash2 },
+    { name: 'Backup Data', href: '/modul-b/backup', icon: DatabaseBackup },
   ]
 
   if (isAdmin) {
-    pengaturan.push(
-      { name: 'Kelola Akun', href: '/modul-b/kelola-akun', icon: Users },
-      { name: 'Backup Data', href: '/modul-b/backup', icon: DatabaseBackup }
-    )
+    pengaturan.push({ name: 'Kelola Akun', href: '/modul-b/kelola-akun', icon: Users })
   }
 
   return [

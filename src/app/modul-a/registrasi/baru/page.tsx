@@ -9,6 +9,7 @@ import { namaHari, jamSekarang } from '@/lib/tanggal-hari'
 import { cariPendudukByNama, isFieldNama, isianDariPenduduk, type PendudukCocok } from '@/lib/cari-penduduk'
 import { PETA_KOLOM_PENDUDUK } from '@/lib/penduduk-kolom'
 import { alamatLengkap } from '@/lib/surat-format'
+import { periksaKelengkapan } from '@/lib/kelengkapan-surat'
 import { ArrowLeft, FileText, Save, RotateCcw } from 'lucide-react'
 import { useFeedback } from '@/components/ui/Feedback'
 
@@ -216,6 +217,8 @@ export default function RegistrasiBaruPage() {
     }
   }
 
+  const kelengkapan = periksaKelengkapan(currentConfig, dynamicFormData)
+
   return (
     <div className="space-y-6 p-6 bg-slate-50 min-h-screen max-w-5xl mx-auto">
       {/* Header Halaman & Switcher Jenis Surat */}
@@ -275,14 +278,33 @@ export default function RegistrasiBaruPage() {
       {/* Form Isian Utama */}
       <form onSubmit={handleSubmit}>
         <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <h3 className="font-bold text-slate-900 text-base">
               Detail Isian Surat ({currentConfig?.label || activeTypeQuery})
             </h3>
-            <span className="text-xs font-mono bg-blue-50 text-blue-700 font-semibold px-2.5 py-1 rounded-full border border-blue-100">
-              {currentConfig?.fields?.length || 0} Kolom Isian
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                  kelengkapan.status === 'lengkap'
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-700'
+                }`}
+              >
+                Status: {kelengkapan.status === 'lengkap' ? 'Lengkap' : 'Belum Lengkap'}
+              </span>
+              <span className="text-xs font-mono bg-blue-50 text-blue-700 font-semibold px-2.5 py-1 rounded-full border border-blue-100">
+                {currentConfig?.fields?.length || 0} Kolom Isian
+              </span>
+            </div>
           </div>
+
+          {kelengkapan.kurang.length > 0 && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Kolom belum diisi:{' '}
+              <strong>{kelengkapan.kurang.map((f) => f.label).join(', ')}</strong>. Status
+              otomatis menjadi Lengkap bila semua kolom terisi.
+            </p>
+          )}
 
           {currentConfig?.fields && currentConfig.fields.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -7,6 +7,7 @@ import { registrationStatusLabel, detailEmbedSelect, ambilPemohon, skTypes, kode
 import { PageHeader } from '@/components/modul-a/PageHeader'
 import { ambilNomorUrut } from '@/lib/nomor-urut'
 import { useFeedback } from '@/components/ui/Feedback'
+import { hapusDokumen } from '../actions'
 import {
   PlusCircle,
   Search,
@@ -228,30 +229,26 @@ export default function DataSuratPage() {
       title: 'Hapus surat ini?',
       tone: 'danger',
       confirmLabel: 'Ya, hapus permanen',
+      needReason: true,
       message: (
         <>
           Surat <strong className="text-slate-700">{row.document_types?.name ?? ''}</strong>
           {(row.nomor || row.nomor_register) && <> No. <span className="font-mono">{row.nomor || row.nomor_register}</span></>}
           {row.nama_pemohon && <> atas nama <strong className="text-slate-700">{row.nama_pemohon}</strong></>} beserta
-          seluruh rincian dan riwayatnya akan dihapus permanen dan tidak bisa dikembalikan.
+          seluruh rincian dan riwayatnya akan dihapus permanen dan tidak bisa dikembalikan. Nama akun
+          Anda, alasan, dan waktu penghapusan akan tercatat di log hapus.
         </>
       ),
-      onConfirm: async () => {
-        const supabase = createClient()
-        const { data: terhapus, error } = await supabase
-          .from('documents')
-          .delete()
-          .eq('id', row.id)
-          .select('id')
-        if (error) {
-          toast('error', 'Gagal menghapus surat', error.message)
+      onConfirm: async (alasan) => {
+        const formData = new FormData()
+        formData.set('id', row.id)
+        formData.set('alasan', alasan)
+        const hasil = await hapusDokumen(formData)
+        if (!hasil.ok) {
+          toast('error', 'Gagal menghapus surat', hasil.pesan)
           return
         }
-        if (!terhapus || terhapus.length === 0) {
-          toast('error', 'Surat tidak dapat dihapus', 'Surat yang sudah terverifikasi dikunci dan tidak bisa dihapus.')
-          return
-        }
-        toast('success', 'Surat dihapus', 'Data surat berhasil dihapus permanen.')
+        toast('success', 'Surat dihapus', hasil.pesan)
         setReloadKey((k) => k + 1)
       },
     })

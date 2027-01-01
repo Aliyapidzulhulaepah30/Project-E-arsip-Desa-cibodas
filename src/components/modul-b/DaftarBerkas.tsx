@@ -76,6 +76,7 @@ export default function DaftarBerkas({
   const [konfirmasiHapus, setKonfirmasiHapus] = useState<string | null>(null)
   const [sedangMenghapus, mulaiHapus] = useTransition()
   const [pesanHapus, setPesanHapus] = useState<{ ok: boolean; pesan: string } | null>(null)
+  const [alasanHapus, setAlasanHapus] = useState('')
 
   // Tangani keyboard Escape untuk menutup modal pratinjau
   useEffect(() => {
@@ -127,18 +128,24 @@ export default function DaftarBerkas({
 
   function konfirmasiHapusBerkas(fileId: string) {
     setPesanHapus(null)
+    setAlasanHapus('')
     setKonfirmasiHapus(fileId)
   }
 
   function batalHapus() {
     setKonfirmasiHapus(null)
     setPesanHapus(null)
+    setAlasanHapus('')
   }
 
   function lakukanHapus(fileId: string) {
+    if (alasanHapus.trim().length < 5) {
+      setPesanHapus({ ok: false, pesan: 'Alasan penghapusan wajib diisi (minimal 5 karakter).' })
+      return
+    }
     mulaiHapus(async () => {
       try {
-        const hasil = await hapusBerkas(fileId)
+        const hasil = await hapusBerkas(fileId, alasanHapus)
         setPesanHapus(hasil)
         if (hasil.ok) {
           setKonfirmasiHapus(null)
@@ -474,6 +481,24 @@ export default function DaftarBerkas({
                   )}
                 </p>
 
+                <div className="mt-3">
+                  <label htmlFor="alasan-hapus-berkas" className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Alasan penghapusan <span className="text-red-600">*</span>
+                  </label>
+                  <textarea
+                    id="alasan-hapus-berkas"
+                    value={alasanHapus}
+                    onChange={(e) => setAlasanHapus(e.target.value)}
+                    rows={3}
+                    disabled={sedangMenghapus}
+                    placeholder="Contoh: berkas salah unggah atau duplikat"
+                    className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:opacity-60"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Wajib diisi, minimal 5 karakter. Nama akun Anda dan alasan akan tercatat di log hapus.
+                  </p>
+                </div>
+
                 {pesanHapus && !pesanHapus.ok && (
                   <div className="mt-3 flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
                     <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
@@ -494,7 +519,7 @@ export default function DaftarBerkas({
                 <button
                   type="button"
                   onClick={() => lakukanHapus(berkas.id)}
-                  disabled={sedangMenghapus}
+                  disabled={sedangMenghapus || alasanHapus.trim().length < 5}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {sedangMenghapus ? (

@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/modul-a/PageHeader'
 import { useFeedback } from '@/components/ui/Feedback'
 import type { Penduduk } from '@/types/database'
 import { alamatLengkap } from '@/lib/surat-format'
+import { hapusPenduduk } from './actions'
 import {
   bacaFilePenduduk,
   matriksKePenduduk,
@@ -214,21 +215,22 @@ export default function MasterPendudukPage() {
     confirm({
       title: 'Hapus data penduduk?',
       tone: 'danger',
-      confirmLabel: 'Ya, hapus',
+      confirmLabel: 'Ya, hapus permanen',
+      needReason: true,
       message: (
         <>
           Data <strong className="text-slate-700">{row.nama}</strong> (NIK{' '}
-          <span className="font-mono">{row.nik}</span>) akan dihapus permanen.
+          <span className="font-mono">{row.nik}</span>) akan dihapus permanen. Nama akun Anda,
+          alasan, dan waktu penghapusan akan tercatat di log hapus.
         </>
       ),
-      onConfirm: async () => {
-        const supabase = createClient()
-        const { error } = await supabase.from('penduduk').delete().eq('id', row.id)
-        if (error) {
-          toast('error', 'Gagal menghapus', error.message)
+      onConfirm: async (alasan) => {
+        const hasil = await hapusPenduduk(row.id, alasan)
+        if (!hasil.ok) {
+          toast('error', 'Gagal menghapus', hasil.pesan)
           return
         }
-        toast('success', 'Data penduduk dihapus')
+        toast('success', 'Data penduduk dihapus', hasil.pesan)
         setReloadKey((k) => k + 1)
       },
     })

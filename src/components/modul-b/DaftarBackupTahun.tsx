@@ -30,6 +30,7 @@ export default function DaftarBackupTahun({ daftar }: { daftar: TahunBackup[] })
       title: `Hapus semua berkas tahun ${item.tahun}?`,
       tone: 'danger',
       confirmLabel: `Ya, hapus berkas ${item.tahun}`,
+      needReason: true,
       message: (
         <>
           Sebanyak <strong className="text-slate-700">{item.jumlahBerkas} berkas</strong>{' '}
@@ -41,10 +42,10 @@ export default function DaftarBackupTahun({ daftar }: { daftar: TahunBackup[] })
           </strong>
         </>
       ),
-      onConfirm: async () => {
+      onConfirm: async (alasan) => {
         setSedangHapus(item.tahun)
         try {
-          const hasil = await hapusBerkasTahun(item.tahun)
+          const hasil = await hapusBerkasTahun(item.tahun, alasan)
           if (!hasil.ok) {
             toast('error', 'Gagal menghapus berkas', hasil.pesan)
           } else {

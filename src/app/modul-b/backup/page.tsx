@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation'
 import { AlertCircle, DatabaseBackup } from 'lucide-react'
 import { createClient } from '@/utils/supabase/server'
 import { PageHeader } from '@/components/layout/PageHeader'
-import AksesAdminDitolak from '@/components/modul-b/AksesAdminDitolak'
 import DaftarBackupTahun from '@/components/modul-b/DaftarBackupTahun'
 import {
   ambilRingkasanTahunan,
@@ -22,19 +21,7 @@ export default async function BackupPage() {
     redirect('/login')
   }
 
-  const { data: profil, error: galatProfil } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (galatProfil) {
-    console.error('Gagal memeriksa peran admin untuk backup:', galatProfil.message)
-  }
-
-  if (profil?.role !== 'admin') {
-    return <AksesAdminDitolak pesan="Halaman backup data hanya dapat diakses oleh admin." />
-  }
+  // Semua akun yang sudah login (admin dan staf) boleh membuka halaman backup.
 
   let daftar: RingkasanTahunan[] = []
   let galatMuat: string | null = null

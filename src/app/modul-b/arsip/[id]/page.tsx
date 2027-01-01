@@ -121,15 +121,8 @@ export default async function DetailArsipPage({
     data: { user },
   } = await supabase.auth.getUser()
 
-  let isAdmin = false
-  if (user) {
-    const { data: profil } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .maybeSingle()
-    isAdmin = profil?.role === 'admin'
-  }
+  // Semua akun yang sudah login (admin dan staf) boleh mengelola berkas.
+  const isAdmin = Boolean(user)
 
   // Ambil daftar berkas digital milik surat ini
   const { data: dataBerkas, error: galatBerkas } = await supabase
