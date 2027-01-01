@@ -367,6 +367,13 @@ export const skTypes: SkTypeConfig[] = [
       },
       ...pengantarRw(),
       {
+        name: 'pernyataan',
+        label: 'Pernyataan',
+        type: 'textarea',
+        table: 'detail',
+        placeholder: 'Contoh: Betul benar keluarga Kurang Mampu',
+      },
+      {
         name: 'keperluan',
         label: 'Keterangan Diberikan Untuk',
         type: 'textarea',

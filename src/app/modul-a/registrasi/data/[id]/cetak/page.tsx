@@ -316,7 +316,9 @@ function SuratKtm({ d, tanggal }: { d: Data; tanggal: string | null }) {
       <p style={{ marginTop: '12px' }}>
         Orang tersebut diatas adalah benar warga masyarakat Desa Cibodas Kecamatan Lembang
         sesuai dengan surat pengantar dari Ketua RW {isi(d.pengantar_dari)} Nomor{' '}
-        {isi(d.nomor_pengantar)} tanggal {tanggalIndo(d.tanggal_pengantar)}.
+        {isi(d.nomor_pengantar)} tanggal {tanggalIndo(d.tanggal_pengantar)}, dan sepanjang
+        pengetahuan serta hasil penelitian dari kantor kami bahwa orang tersebut{' '}
+        <Konteks nilai={d.pernyataan || 'Betul benar keluarga Kurang Mampu'} />.
       </p>
       <p style={{ marginTop: '10px', fontWeight: 700, color: '#000' }}>
         Dan surat keterangan ini diberikan untuk {isi(d.keperluan)}, yaitu :

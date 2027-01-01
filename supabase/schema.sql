@@ -453,6 +453,7 @@ create table if not exists public.sk_ktm (
   nomor_pengantar    text,
   tanggal_pengantar  date,
   pengantar_dari     text,
+  pernyataan         text,
   keperluan          text,
   desil              text,
   created_at         timestamptz not null default now(),
@@ -468,6 +469,7 @@ alter table public.sk_ktm add column if not exists anggota_keluarga  jsonb;
 alter table public.sk_ktm add column if not exists nomor_pengantar   text;
 alter table public.sk_ktm add column if not exists tanggal_pengantar date;
 alter table public.sk_ktm add column if not exists pengantar_dari    text;
+alter table public.sk_ktm add column if not exists pernyataan        text;
 
 -- 5.5 sk_na_laki -------------------------------------------------------------
 create table if not exists public.sk_na_laki (

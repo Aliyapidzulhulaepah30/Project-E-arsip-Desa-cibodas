@@ -137,6 +137,16 @@ Melengkapi Modul B untuk pengarsipan surat.
   `src/app/modul-a/registrasi/actions.ts`. Jalankan ulang `supabase/schema.sql`
   di Supabase SQL Editor agar fungsi database ikut berubah.
 
+## 11. Sinkronisasi Surat Keterangan Tidak Mampu
+
+- Menambah kolom `pernyataan` di tabel `sk_ktm` dan di formulir registrasi/edit.
+- Cetak SKTM menampilkan kalimat pernyataan setelah tanggal surat pengantar:
+  "...dan sepanjang pengetahuan serta hasil penelitian dari kantor kami bahwa
+  orang tersebut Betul benar keluarga Kurang Mampu."
+- Bila kolom Pernyataan kosong, cetak memakai teks bawaan
+  "Betul benar keluarga Kurang Mampu".
+- Jalankan ulang `supabase/schema.sql` di Supabase SQL Editor agar kolom baru ada.
+
 ---
 
 ## Ringkasan
