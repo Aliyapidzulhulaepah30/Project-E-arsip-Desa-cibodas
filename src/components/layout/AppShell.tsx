@@ -77,7 +77,8 @@ const NAVIGASI_MODUL_A: NavGroup[] = [
   {
     group: 'MASTER DATA',
     items: [
-      { name: 'Jenis Surat', href: '/modul-a/master/jenis-surat', icon: FolderArchive }
+      { name: 'Jenis Surat', href: '/modul-a/master/jenis-surat', icon: FolderArchive },
+      { name: 'Data Penduduk', href: '/modul-a/master/penduduk', icon: Users }
     ]
   },
   {
@@ -317,7 +318,7 @@ export default function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 bg-slate-50">{children}</main>
+      <main className="flex-1 min-w-0 bg-slate-50 print:bg-white">{children}</main>
     </div>
   )
 }

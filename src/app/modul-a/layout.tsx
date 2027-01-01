@@ -19,7 +19,9 @@ export default async function ModulALayout({
 
   return (
     <AppShell userEmail={user.email ?? ''}>
-      <FeedbackProvider>{children}</FeedbackProvider>
+      <FeedbackProvider>
+        <div className="print:p-0">{children}</div>
+      </FeedbackProvider>
     </AppShell>
   )
 }

@@ -10,7 +10,13 @@ import {
   X,
 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/server'
-import { getSkType, registrationStatusLabel } from '@/lib/sk-types'
+import {
+  ambilPemohon,
+  detailEmbedSelect,
+  getSkType,
+  isKodeSuratAktif,
+  registrationStatusLabel,
+} from '@/lib/sk-types'
 import { PageHeader } from '@/components/modul-a/PageHeader'
 
 // Warna badge per status (kelas ditulis utuh supaya terdeteksi Tailwind)
@@ -29,11 +35,27 @@ export default async function RekapRegistrasiPage({
 }) {
   const { jenis, status } = await searchParams
   const supabase = await createClient()
-  const { data: docTypes } = await supabase.from('document_types').select('id, code, name')
-  const { data: rows } = await supabase
+  const { data: docTypesRaw } = await supabase.from('document_types').select('id, code, name')
+  const docTypes = (docTypesRaw ?? []).filter((d) => isKodeSuratAktif(d.code))
+  // Nama pemohon ada di tabel detail tiap jenis surat -> embed tabel detail.
+  // Disimpan di variabel bertipe string agar parser tipe Supabase tidak
+  // menganggapnya literal select.
+  const embedDetail = detailEmbedSelect(docTypes.map((d) => d.code))
+  const kolomSelect: string = `id, nomor_register, nomor, tanggal, document_type_id, registration_status${
+    embedDetail ? `, ${embedDetail}` : ''
+  }`
+  const { data: rowsRaw } = await supabase
     .from('documents')
-    .select('id, nomor_register, nomor, tanggal, document_type_id, registration_status')
+    .select(kolomSelect)
     .order('tanggal', { ascending: false })
+  const rows = (rowsRaw ?? []) as unknown as {
+    id: string
+    nomor_register: string | null
+    nomor: string | null
+    tanggal: string | null
+    document_type_id: number
+    registration_status: string
+  }[]
 
   const total = rows?.length ?? 0
 
@@ -53,11 +75,16 @@ export default async function RekapRegistrasiPage({
     return dt ? getSkType(dt.code)?.label ?? dt.name : '-'
   }
   const adaPilihan = Boolean(jenis || status)
-  const daftar = (rows ?? []).filter(
-    (r) =>
-      (!jenis || String(r.document_type_id) === jenis) &&
-      (!status || r.registration_status === status)
-  )
+  const daftar = (rows ?? [])
+    .filter(
+      (r) =>
+        (!jenis || String(r.document_type_id) === jenis) &&
+        (!status || r.registration_status === status)
+    )
+    .map((r) => {
+      const { nama } = ambilPemohon(r as unknown as Record<string, unknown>)
+      return { ...r, nama_pemohon: nama }
+    })
   const judulDaftar = jenis
     ? namaJenis(Number(jenis))
     : registrationStatusLabel[status ?? ''] ?? ''
@@ -269,6 +296,7 @@ export default async function RekapRegistrasiPage({
                   <th className="w-14 px-5 py-3.5">No</th>
                   <th className="px-5 py-3.5">No. Surat</th>
                   <th className="px-5 py-3.5">Jenis Surat</th>
+                  <th className="px-5 py-3.5">Nama Pemohon</th>
                   <th className="px-5 py-3.5">Tanggal</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Aksi</th>
@@ -285,6 +313,9 @@ export default async function RekapRegistrasiPage({
                     </td>
                     <td className="px-5 py-3.5 font-medium text-slate-800">
                       {namaJenis(r.document_type_id)}
+                    </td>
+                    <td className="px-5 py-3.5 font-semibold text-slate-900">
+                      {r.nama_pemohon || '-'}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500">
                       {r.tanggal
@@ -321,7 +352,7 @@ export default async function RekapRegistrasiPage({
                 ))}
                 {daftar.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-5 py-12 text-center">
+                    <td colSpan={7} className="px-5 py-12 text-center">
                       <Inbox className="mx-auto mb-2 h-8 w-8 text-slate-300" />
                       <p className="text-sm font-semibold text-slate-600">Belum ada surat.</p>
                       <p className="mt-1 text-xs text-slate-400">

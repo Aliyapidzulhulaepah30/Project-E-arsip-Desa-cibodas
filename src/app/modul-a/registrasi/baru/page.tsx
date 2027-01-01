@@ -1,61 +1,120 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/utils/supabase/client'
-import { skMenu, skTypes, SkTypeConfig } from '@/lib/sk-types'
+import { skMenu, skTypes, isKodeSuratAktif, kodeSuratAktif, SkTypeConfig } from '@/lib/sk-types'
+import { pratinjauNomorSurat, simpanRegistrasiSurat } from '../actions'
 import { namaHari, jamSekarang } from '@/lib/tanggal-hari'
+import { cariPendudukByNama, isFieldNama, isianDariPenduduk, type PendudukCocok } from '@/lib/cari-penduduk'
+import { PETA_KOLOM_PENDUDUK } from '@/lib/penduduk-kolom'
+import { alamatLengkap } from '@/lib/surat-format'
 import { ArrowLeft, FileText, Save, RotateCcw } from 'lucide-react'
 import { useFeedback } from '@/components/ui/Feedback'
-
-// Penanganan penolakan nomor surat ganda (index unik documents_no_register_unik)
-const JUDUL_NOMOR_GANDA = 'Nomor surat sudah digunakan'
-const PESAN_NOMOR_GANDA =
-  'Nomor surat ini sudah dipakai. Silakan gunakan nomor lain.'
-
-function isNomorGanda(error: { code?: string; message?: string } | null) {
-  return error?.code === '23505' && (error.message ?? '').includes('documents_no_register_unik')
-}
-
-// Gulir ke kolom No. Surat lalu letakkan kursor di sana
-function arahkanKeNomor() {
-  const el = document.getElementById('field-nomor')
-  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  el?.focus({ preventScroll: true })
-}
 
 export default function RegistrasiBaruPage() {
   const router = useRouter()
   const { toast } = useFeedback()
   const searchParams = useSearchParams()
-  const selectedTypeParam = searchParams.get('type') || 'reg_keterangan'
+  // Jenis aktif pertama (SK Kematian) dipakai bila URL tidak menyebut jenis,
+  // atau bila URL menyebut jenis yang sudah disembunyikan (mis. reg_keterangan).
+  const jenisBawaan = kodeSuratAktif[0]
+  const rawTypeParam = searchParams.get('type') || ''
+  const activeTypeQuery = isKodeSuratAktif(rawTypeParam) ? rawTypeParam : jenisBawaan
 
-  const [selectedType, setSelectedType] = useState(selectedTypeParam)
+  const [selectedType, setSelectedType] = useState(activeTypeQuery)
   const [dynamicFormData, setDynamicFormData] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorNomor, setErrorNomor] = useState('')
+  // Dinaikkan agar pratinjau nomor surat dimuat ulang (mis. setelah Reset)
+  const [previewNonce, setPreviewNonce] = useState(0)
+  // Daftar kandidat bila ada nama penduduk yang sama (NIK berbeda)
+  const [pilihanPenduduk, setPilihanPenduduk] = useState<{
+    field: string
+    daftar: PendudukCocok[]
+  } | null>(null)
+  const timerCariPenduduk = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Nomor urut pencarian: hasil yang sudah usang (dari ketikan lama) dibuang.
+  const urutanCariPenduduk = useRef(0)
 
-  // Nilai aktif yang diutamakan langsung dari URL query agar selalu sinkron
-  const activeTypeQuery = searchParams.get('type') || selectedType
+  useEffect(() => {
+    return () => {
+      if (timerCariPenduduk.current) clearTimeout(timerCariPenduduk.current)
+      urutanCariPenduduk.current++
+    }
+  }, [])
 
-  // Konfigurasi field dinamis dari skTypes
+  // Konfigurasi field dinamis dari skTypes; jenis yang disembunyikan dulu
+  // (di luar 7 jenis aktif) dianggap tidak tersedia.
   const currentConfig: SkTypeConfig | undefined = skTypes.find(
-    (item) => item.code.toLowerCase() === activeTypeQuery.toLowerCase()
+    (item) =>
+      item.code.toLowerCase() === activeTypeQuery.toLowerCase() &&
+      isKodeSuratAktif(item.code)
   )
+
+  // Bersihkan URL dari jenis lama supaya alamat & pilihan dropdown sinkron.
+  useEffect(() => {
+    if (rawTypeParam !== activeTypeQuery) {
+      router.replace(`/modul-a/registrasi/baru?type=${activeTypeQuery}`)
+    }
+  }, [rawTypeParam, activeTypeQuery, router])
 
   const handleDynamicChange = (fieldName: string, value: string) => {
     if (fieldName === 'nomor') setErrorNomor('')
+
+    // Isi otomatis NIK & No. KK dari Data Penduduk saat nama warga diketik.
+    if (isFieldNama(fieldName)) {
+      if (timerCariPenduduk.current) clearTimeout(timerCariPenduduk.current)
+      setPilihanPenduduk(null)
+      const fields = currentConfig?.fields ?? []
+      const urutan = ++urutanCariPenduduk.current
+      const teksDicari = value
+      timerCariPenduduk.current = setTimeout(async () => {
+        const daftar = await cariPendudukByNama(teksDicari)
+        // Abaikan hasil lama bila nama sudah berubah lagi.
+        if (urutan !== urutanCariPenduduk.current) return
+        if (daftar.length === 0) return
+        if (daftar.length === 1) {
+          const isian = isianDariPenduduk(fields, daftar[0])
+          setDynamicFormData((prev) => ({ ...prev, ...isian }))
+          return
+        }
+        // Nama kembar: jangan pakai NIK warga pertama. Kosongkan isian
+        // penduduk yang mungkin sudah terisi, lalu minta pilih yang sesuai.
+        setDynamicFormData((prev) => {
+          const next = { ...prev }
+          for (const f of fields) {
+            if (f.name === fieldName) continue
+            if (f.name in PETA_KOLOM_PENDUDUK) next[f.name] = ''
+          }
+          return next
+        })
+        setPilihanPenduduk({ field: fieldName, daftar })
+      }, 450)
+    }
+
     setDynamicFormData((prev) => {
       const next = { ...prev, [fieldName]: value }
-      // Isian otomatis: hari lahir dihitung dari tanggal lahir, pukul diisi jam sekarang bila kosong
-      if (fieldName === 'tanggal_lahir') {
-        if (currentConfig?.fields.some((f) => f.auto === 'hari')) {
-          next.hari_lahir = namaHari(value)
+      // Isian otomatis: hari lahir / hari kematian dihitung dari tanggalnya,
+      // pukul lahir diisi jam sekarang bila kosong.
+      const petaHari: [string, string][] = [
+        ['tanggal_lahir', 'hari_lahir'],
+        ['tanggal_kematian', 'hari_kematian'],
+      ]
+      for (const [sumber, tujuan] of petaHari) {
+        if (
+          fieldName === sumber &&
+          currentConfig?.fields.some((f) => f.name === tujuan && f.auto === 'hari')
+        ) {
+          next[tujuan] = namaHari(value)
         }
-        if (currentConfig?.fields.some((f) => f.auto === 'pukul') && !next.pukul_lahir) {
-          next.pukul_lahir = jamSekarang()
-        }
+      }
+      if (
+        fieldName === 'tanggal_lahir' &&
+        currentConfig?.fields.some((f) => f.auto === 'pukul') &&
+        !next.pukul_lahir
+      ) {
+        next.pukul_lahir = jamSekarang()
       }
       return next
     })
@@ -70,12 +129,41 @@ export default function RegistrasiBaruPage() {
     )
   }, [activeTypeQuery])
 
+  // Pratinjau nomor surat otomatis (readonly). Nomor final tetap dibuat
+  // ulang oleh database saat simpan, jadi pratinjau ini hanya tampilan.
+  useEffect(() => {
+    let aktif = true
+    pratinjauNomorSurat(activeTypeQuery, dynamicFormData.tanggal).then((hasil) => {
+      if (!aktif) return
+      if (hasil.ok && hasil.nomor) {
+        setErrorNomor('')
+        setDynamicFormData((prev) => ({ ...prev, nomor: hasil.nomor ?? '' }))
+      } else {
+        setErrorNomor(hasil.error ?? 'Gagal membuat pratinjau nomor surat.')
+      }
+    })
+    return () => {
+      aktif = false
+    }
+  }, [activeTypeQuery, dynamicFormData.tanggal, previewNonce])
+
   const handleReset = () => {
+    if (timerCariPenduduk.current) clearTimeout(timerCariPenduduk.current)
+    urutanCariPenduduk.current++
     setDynamicFormData({})
     setErrorNomor('')
+    setPilihanPenduduk(null)
+    setPreviewNonce((n) => n + 1)
   }
 
-  // Handler SIMPAN ke skema asli: tabel induk `documents` + tabel detail jenis surat
+  const pilihPenduduk = (warga: PendudukCocok) => {
+    const fields = currentConfig?.fields ?? []
+    setDynamicFormData((prev) => ({ ...prev, ...isianDariPenduduk(fields, warga) }))
+    setPilihanPenduduk(null)
+  }
+
+  // Handler SIMPAN: nomor surat & penyimpanan diurus server action + fungsi
+  // database (transaksi + FOR UPDATE), bukan dihitung di browser.
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
@@ -88,30 +176,6 @@ export default function RegistrasiBaruPage() {
     setErrorNomor('')
 
     try {
-      const supabase = createClient()
-
-      // 1. Cek User Login
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        toast('error', 'Sesi berakhir', 'Silakan login kembali.')
-        setIsSubmitting(false)
-        return
-      }
-
-      // 2. Cari baris master document_types yang kodenya sama dengan jenis terpilih
-      const { data: jenis, error: jenisErr } = await supabase
-        .from('document_types')
-        .select('id, code, name')
-        .eq('code', currentConfig.code)
-        .maybeSingle()
-
-      if (jenisErr || !jenis) {
-        toast('error', 'Jenis surat tidak ditemukan', `Kode "${currentConfig.code}" belum ada di master document_types.`)
-        setIsSubmitting(false)
-        return
-      }
-
-      // 3. Pisahkan isian menjadi kolom header `documents` dan kolom tabel detail
       const header: Record<string, string | null> = {}
       const detail: Record<string, string | number | null> = {}
 
@@ -124,61 +188,24 @@ export default function RegistrasiBaruPage() {
         else detail[field.name] = value
       }
 
-      // Hanya ada satu nomor di formulir: No. Surat. Nilai yang sama ikut
-      // ditulis ke kolom warisan `nomor_register` agar Modul B (QR/barcode,
-      // pencarian scan) tetap bekerja.
-      header.nomor_register = header.nomor ?? null
-
-      // 4. Simpan dokumen induk.
-      //    Hanya memakai kolom yang benar-benar ada di tabel `documents`:
-      //    nomor (disinkron ke nomor_register), tanggal, document_type_id,
-      //    registration_status, created_by. Nama/NIK pemohon dibaca dari
-      //    tabel detail saat ditampilkan.
-      const { data: doc, error: regError } = await supabase
-        .from('documents')
-        .insert({
-          ...header,
-          document_type_id: jenis.id,
-          registration_status: 'belum_lengkap',
-          created_by: user.id,
-        })
-        .select('id')
-        .single()
-
-      if (regError || !doc) {
-        console.error('Gagal menyimpan dokumen:', regError)
-        if (isNomorGanda(regError)) {
-          setErrorNomor(PESAN_NOMOR_GANDA)
-          toast('error', JUDUL_NOMOR_GANDA, PESAN_NOMOR_GANDA)
-          arahkanKeNomor()
-        } else {
-          toast('error', 'Gagal menyimpan registrasi', 'Periksa kembali isian, lalu coba lagi.')
-        }
-        setIsSubmitting(false)
-        return
-      }
-
-      // 5. Simpan baris tabel detail sesuai jenis surat
-      const { error: detailError } = await supabase
-        .from(currentConfig.detailTable)
-        .insert({ ...detail, document_id: doc.id })
-
-      if (detailError) {
-        // Batalkan dokumen induk supaya tidak ada data menggantung
-        await supabase.from('documents').delete().eq('id', doc.id)
-        toast('error', 'Gagal menyimpan rincian surat', detailError.message)
-        setIsSubmitting(false)
-        return
-      }
-
-      await supabase.from('document_logs').insert({
-        document_id: doc.id,
-        action: 'tambah',
-        description: `${user.email ?? 'Staf'} mendaftarkan surat baru (${jenis.name})`,
-        performed_by: user.id,
+      const hasil = await simpanRegistrasiSurat({
+        code: currentConfig.code,
+        header,
+        detail,
       })
 
-      toast('success', 'Registrasi tersimpan', `Surat "${jenis.name}" berhasil didaftarkan.`)
+      if (!hasil.ok) {
+        setErrorNomor(hasil.error)
+        toast('error', 'Gagal menyimpan registrasi', hasil.error)
+        setIsSubmitting(false)
+        return
+      }
+
+      toast(
+        'success',
+        'Registrasi tersimpan',
+        `Surat "${currentConfig.label}" berhasil didaftarkan dengan nomor ${hasil.nomor}.`
+      )
       router.push('/modul-a/registrasi/data')
       router.refresh()
     } catch (err) {
@@ -217,8 +244,11 @@ export default function RegistrasiBaruPage() {
             value={activeTypeQuery}
             onChange={(e) => {
               const newType = e.target.value
+              if (timerCariPenduduk.current) clearTimeout(timerCariPenduduk.current)
+              urutanCariPenduduk.current++
               setSelectedType(newType)
               setDynamicFormData({})
+              setPilihanPenduduk(null)
               setErrorNomor('')
               router.push(`/modul-a/registrasi/baru?type=${newType}`)
             }}
@@ -271,7 +301,7 @@ export default function RegistrasiBaruPage() {
                       rows={3}
                       value={dynamicFormData[field.name] || ''}
                       onChange={(e) => handleDynamicChange(field.name, e.target.value)}
-                      placeholder={`Masukkan ${field.label.toLowerCase()}...`}
+                      placeholder={field.placeholder ?? `Masukkan ${field.label.toLowerCase()}...`}
                       required={field.required}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
@@ -297,18 +327,18 @@ export default function RegistrasiBaruPage() {
                       value={dynamicFormData[field.name] || ''}
                       onChange={(e) => handleDynamicChange(field.name, e.target.value)}
                       placeholder={
-                        field.auto === 'hari'
-                          ? 'Terisi otomatis dari tanggal lahir'
-                          : `Masukkan ${field.label.toLowerCase()}...`
+                        field.name === 'nomor'
+                          ? 'Nomor dibuat otomatis oleh sistem'
+                          : field.auto === 'hari'
+                            ? 'Terisi otomatis dari tanggal'
+                            : field.placeholder ?? `Masukkan ${field.label.toLowerCase()}...`
                       }
-                      required={field.required}
-                      readOnly={field.auto === 'hari'}
+                      required={field.name === 'nomor' ? false : field.required}
+                      readOnly={field.auto === 'hari' || field.name === 'nomor'}
                       className={
-                        field.auto === 'hari'
-                          ? 'w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm text-slate-600 cursor-not-allowed focus:outline-none'
-                          : field.name === 'nomor' && errorNomor
-                            ? 'w-full px-3 py-2 bg-red-50 border border-red-500 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500'
-                            : 'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600'
+                        field.auto === 'hari' || field.name === 'nomor'
+                          ? 'w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg font-mono text-sm text-slate-700 cursor-not-allowed focus:outline-none'
+                          : 'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600'
                       }
                     />
                   )}
@@ -317,6 +347,33 @@ export default function RegistrasiBaruPage() {
                     <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
                       {errorNomor}
                     </p>
+                  )}
+
+                  {pilihanPenduduk?.field === field.name && (
+                    <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs">
+                      <p className="mb-1.5 font-semibold text-amber-800">
+                        Ada {pilihanPenduduk.daftar.length} warga dengan nama sama. Pilih yang sesuai:
+                      </p>
+                      <div className="flex flex-col gap-1">
+                        {pilihanPenduduk.daftar.map((w) => (
+                          <button
+                            key={w.nik}
+                            type="button"
+                            onClick={() => pilihPenduduk(w)}
+                            className="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-left text-slate-700 hover:border-amber-500 hover:bg-amber-100"
+                          >
+                            <span className="font-semibold">{w.nama}</span>
+                            <span className="mx-1.5 text-slate-400">•</span>
+                            <span className="font-mono">NIK {w.nik}</span>
+                            {w.alamat && (
+                              <span className="ml-1.5 text-slate-500">
+                                ({alamatLengkap(w.alamat, w.rt, w.rw)})
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
               ))}

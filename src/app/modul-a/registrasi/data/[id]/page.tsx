@@ -19,6 +19,7 @@ import {
   FileCheck2,
   ListFilter,
   Pencil,
+  Printer,
   FileX,
   StickyNote,
   Trash2,
@@ -394,6 +395,12 @@ export default function DetailDokumenPage() {
 
           <div className="flex flex-wrap items-center gap-2.5">
             {getStatusBadge(data.status)}
+            <Link
+              href={`/modul-a/registrasi/data/${data.id_registrasi}/cetak`}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-sm font-medium text-blue-700 shadow-sm transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20"
+            >
+              <Printer className="h-4 w-4" /> Cetak Surat
+            </Link>
             <Link
               href={`/modul-a/registrasi/data/${data.id_registrasi}/edit`}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20"

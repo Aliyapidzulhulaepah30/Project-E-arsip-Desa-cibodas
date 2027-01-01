@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
-import { registrationStatusLabel, detailEmbedSelect, ambilPemohon, skTypes } from '@/lib/sk-types'
+import { registrationStatusLabel, detailEmbedSelect, ambilPemohon, skTypes, kodeSuratAktif } from '@/lib/sk-types'
 import { PageHeader } from '@/components/modul-a/PageHeader'
 import { ambilNomorUrut } from '@/lib/nomor-urut'
 import { useFeedback } from '@/components/ui/Feedback'
@@ -12,6 +12,7 @@ import {
   Search,
   Eye,
   Edit,
+  Printer,
   Trash2,
   Lock,
   RefreshCw,
@@ -79,9 +80,15 @@ export default function DataSuratPage() {
     const supabase = createClient()
     supabase
       .from('document_types')
-      .select('id, name')
+      .select('id, code, name')
       .order('name')
-      .then(({ data: rows }) => setJenisList((rows ?? []) as JenisSurat[]))
+      .then(({ data: rows }) =>
+        setJenisList(
+          ((rows ?? []) as (JenisSurat & { code: string })[])
+            .filter((r) => kodeSuratAktif.includes(r.code))
+            .map(({ id, name }) => ({ id, name }))
+        )
+      )
   }, [])
 
   // Pencarian ditunda sebentar agar tidak query setiap ketikan
@@ -401,6 +408,13 @@ export default function DataSuratPage() {
                           title="Lihat Detail Surat"
                         >
                           <Eye className="w-4 h-4" />
+                        </Link>
+                        <Link
+                          href={`/modul-a/registrasi/data/${row.id}/cetak`}
+                          className="p-1 text-slate-500 hover:text-brand-700 hover:bg-slate-100 rounded transition-colors"
+                          title="Cetak Surat"
+                        >
+                          <Printer className="w-4 h-4" />
                         </Link>
                         <Link
                           href={`/modul-a/registrasi/data/${row.id}/edit`}

@@ -132,6 +132,9 @@ create table if not exists public.documents (
   nomor_register      text,                                                            -- No. registrasi internal (wajib di level aplikasi)
   nomor               text,                                                            -- No. surat resmi, boleh diisi belakangan
   tanggal             date,                                                            -- tanggal registrasi
+  penandatangan_jabatan text,                                                          -- blok tanda tangan: kepala_desa / an_kepala_desa_sekretariat
+  penandatangan_nama  text,                                                            -- nama penanda tangan (diisi manual di formulir)
+  penandatangan_nipd  text,                                                            -- NIPD penanda tangan (opsional)
   -- Catatan: nama/NIK/catatan pemohon TIDAK disimpan di sini. Data itu tinggal di
   -- 12 tabel detail (lihat namaColumn/nikColumn di src/lib/sk-types.ts) dan dibaca
   -- lewat embed PostgREST saat halaman daftar/detail ditampilkan.
@@ -156,6 +159,9 @@ alter table public.documents
   add column if not exists nomor_register      text,
   add column if not exists nomor               text,
   add column if not exists tanggal             date,
+  add column if not exists penandatangan_jabatan text,
+  add column if not exists penandatangan_nama text,
+  add column if not exists penandatangan_nipd text,
   add column if not exists registration_status public.registration_status,
   add column if not exists created_by          uuid,
   add column if not exists status              public.archive_status,
@@ -176,12 +182,159 @@ comment on table public.documents is
 comment on column public.documents.nomor_register      is 'Modul A — No. registrasi internal.';
 comment on column public.documents.nomor               is 'Modul A — No. surat resmi (boleh diisi belakangan).';
 comment on column public.documents.tanggal             is 'Modul A — tanggal registrasi.';
+comment on column public.documents.penandatangan_jabatan is 'Modul A — blok tanda tangan: kepala_desa atau an_kepala_desa_sekretariat.';
+comment on column public.documents.penandatangan_nama is 'Modul A — nama penanda tangan surat (manual).';
+comment on column public.documents.penandatangan_nipd is 'Modul A — NIPD penanda tangan surat (opsional).';
 comment on column public.documents.registration_status is 'Modul A — alur: belum_lengkap -> lengkap -> terverifikasi.';
 comment on column public.documents.created_by          is 'Modul A — auth.users.id pembuat baris.';
 comment on column public.documents.status              is 'Modul B — status fisik arsip. Jangan diubah dari Modul A.';
 comment on column public.documents.lokasi_id           is 'Modul B — FK ke locations (tabel milik Modul B, tidak dibuat di schema ini).';
 comment on column public.documents.file_url            is 'Modul B — berkas digital.';
 comment on column public.documents.qr_code             is 'Modul B — kode QR arsip.';
+
+
+-- =============================================================================
+--  4b. NOMOR SURAT OTOMATIS
+--  Format wajib: [kode_klasifikasi] / [nomor_urut_global 3 digit] / [unit]
+--  Unit sesuai form sampel di folder `5 form surat`:
+--    Pem    : Domisili (474.4), Serba Guna (474.4), Pindah (475)
+--    Kesra  : Kematian (474.3), Kelahiran (474.1), Tidak Mampu (445)
+--    Ekbang : Usaha (517)
+--  Contoh: 474.4 / 001 / Pem, 474.3 / 002 / Kesra, 517 / 003 / Ekbang
+--  Nomor urut global untuk semua jenis surat, reset ke 001 tiap ganti tahun.
+-- =============================================================================
+alter table public.documents
+  add column if not exists nomor_urut_global integer,
+  add column if not exists tahun integer;
+
+comment on column public.documents.nomor_urut_global is
+  'Modul A — nomor urut global surat pada tahun berjalan (reset tiap tahun).';
+comment on column public.documents.tahun is
+  'Modul A — tahun nomor surat (YYYY) untuk reset tahunan dan rekap.';
+
+-- Satu nomor surat hanya boleh dipakai sekali dalam tahun yang sama, tetapi
+-- nomor 001 tetap aman dipakai lagi di tahun berikutnya.
+create unique index if not exists documents_nomor_tahun_unique
+  on public.documents (nomor, tahun);
+
+-- Baris penghitung per tahun dikunci FOR UPDATE saat nomor dibuat, supaya dua
+-- admin yang menyimpan bersamaan tidak mendapat nomor yang sama.
+create table if not exists public.nomor_surat_counter (
+  tahun       integer primary key,
+  last_number integer not null default 0
+);
+
+alter table public.nomor_surat_counter enable row level security;
+revoke all on table public.nomor_surat_counter from anon, authenticated;
+
+-- Simpan surat baru sekaligus buat nomornya dalam satu transaksi:
+--   1. kunci baris penghitung tahun berjalan (FOR UPDATE)
+--   2. hitung ulang nomor urut terakhir langsung dari tabel documents
+--   3. susun nomor surat lalu simpan dokumen + tabel detailnya
+-- Jika dua admin menyimpan bersamaan, simpanan kedua menunggu kunci dilepas
+-- lalu membaca nomor urut terbaru sehingga nomornya tidak mungkin sama.
+-- Buang versi lama (tanpa p_kode_unit) supaya tidak ada overload ganda.
+drop function if exists public.simpan_dokumen_surat(bigint, text, date, text, jsonb, jsonb, uuid);
+
+create or replace function public.simpan_dokumen_surat(
+  p_document_type_id bigint,
+  p_kode_klasifikasi text,
+  p_tanggal date,
+  p_detail_table text,
+  p_header jsonb,
+  p_detail jsonb,
+  p_created_by uuid,
+  p_kode_unit text default 'Pem'
+)
+returns table (dokumen_id uuid, nomor text, urut integer, tahun_dokumen integer)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_tahun integer;
+  v_urut integer;
+  v_nomor text;
+  v_id uuid;
+  v_kolom text;
+  v_unit text;
+begin
+  v_unit := coalesce(nullif(trim(p_kode_unit), ''), 'Pem');
+  v_tahun := extract(year from coalesce(p_tanggal, current_date))::integer;
+
+  -- Validasi jenis surat dan tabel detail (mencegah nama tabel tak dikenal).
+  if not exists (
+    select 1 from public.document_types
+    where id = p_document_type_id and code = p_detail_table
+  ) then
+    raise exception 'Jenis surat atau tabel detail tidak dikenali';
+  end if;
+
+  -- Buat baris penghitung bila belum ada, lalu kunci barisnya sampai
+  -- transaksi selesai. Semua admin dalam tahun yang sama antre di sini.
+  insert into public.nomor_surat_counter (tahun, last_number)
+  values (v_tahun, 0)
+  on conflict (tahun) do nothing;
+
+  perform 1 from public.nomor_surat_counter
+  where tahun = v_tahun
+  for update;
+
+  -- Hitung ulang nomor urut terakhir langsung dari tabel documents.
+  select coalesce(max(d.nomor_urut_global), 0) + 1
+    into v_urut
+  from public.documents d
+  where d.tahun = v_tahun;
+
+  update public.nomor_surat_counter
+     set last_number = v_urut
+   where tahun = v_tahun;
+
+  v_nomor := p_kode_klasifikasi || ' / ' ||
+    case when v_urut < 1000 then lpad(v_urut::text, 3, '0') else v_urut::text end ||
+    ' / ' || v_unit;
+
+  insert into public.documents (
+    document_type_id, nomor, nomor_register, nomor_urut_global, tahun,
+    tanggal, penandatangan_jabatan, penandatangan_nama, penandatangan_nipd,
+    registration_status, created_by
+  ) values (
+    p_document_type_id, v_nomor, v_nomor, v_urut, v_tahun,
+    p_tanggal,
+    nullif(p_header->>'penandatangan_jabatan', ''),
+    nullif(p_header->>'penandatangan_nama', ''),
+    nullif(p_header->>'penandatangan_nipd', ''),
+    'belum_lengkap', p_created_by
+  )
+  returning id into v_id;
+
+  -- Kolom tabel detail yang diisi dari formulir (kecuali kolom sistem).
+  select string_agg(quote_ident(column_name), ', ' order by ordinal_position)
+    into v_kolom
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = p_detail_table
+    and column_name not in ('id', 'document_id', 'created_at', 'updated_at');
+
+  if v_kolom is null then
+    raise exception 'Tabel detail % tidak ditemukan', p_detail_table;
+  end if;
+
+  execute format(
+    'insert into public.%I (document_id, %s) select $1, %s from jsonb_populate_record(null::public.%I, $2)',
+    p_detail_table, v_kolom, v_kolom, p_detail_table
+  ) using v_id, coalesce(p_detail, '{}'::jsonb);
+
+  dokumen_id := v_id;
+  nomor := v_nomor;
+  urut := v_urut;
+  tahun_dokumen := v_tahun;
+  return next;
+end;
+$$;
+
+revoke all on function public.simpan_dokumen_surat(bigint, text, date, text, jsonb, jsonb, uuid, text) from public;
+grant execute on function public.simpan_dokumen_surat(bigint, text, date, text, jsonb, jsonb, uuid, text) to authenticated;
 
 -- Catatan: nomor_register sengaja TIDAK dijadikan UNIQUE di sini.
 -- Kalau mau diwajibkan unik, pastikan dulu tidak ada duplikat di data lama,
@@ -233,35 +386,71 @@ create table if not exists public.sk_serbaguna (
 
 -- 5.3 sk_usaha ---------------------------------------------------------------
 create table if not exists public.sk_usaha (
-  id            uuid primary key default gen_random_uuid(),
-  document_id   uuid not null unique references public.documents (id) on delete cascade,
-  nama          text,
-  tempat_lahir  text,
-  tanggal_lahir date,
-  nik           text,
-  usaha         text,
-  alamat        text,
-  keperluan     text,
-  created_at    timestamptz not null default now(),
-  updated_at    timestamptz not null default now()
+  id                 uuid primary key default gen_random_uuid(),
+  document_id        uuid not null unique references public.documents (id) on delete cascade,
+  nama               text,
+  tempat_lahir       text,
+  tanggal_lahir      date,
+  nik                text,
+  jenis_kelamin      text,
+  kewarganegaraan    text,
+  agama              text,
+  status_perkawinan  text,
+  pekerjaan          text,
+  usaha              text,
+  alamat             text,
+  nomor_pengantar    text,
+  tanggal_pengantar  date,
+  pengantar_dari     text,
+  keperluan          text,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
 );
+
+-- Kolom tambahan sk_usaha (sinkron dengan surat keterangan usaha sampel).
+alter table public.sk_usaha add column if not exists jenis_kelamin     text;
+alter table public.sk_usaha add column if not exists kewarganegaraan   text;
+alter table public.sk_usaha add column if not exists agama             text;
+alter table public.sk_usaha add column if not exists status_perkawinan text;
+alter table public.sk_usaha add column if not exists pekerjaan         text;
+alter table public.sk_usaha add column if not exists nomor_pengantar   text;
+alter table public.sk_usaha add column if not exists tanggal_pengantar date;
+alter table public.sk_usaha add column if not exists pengantar_dari    text;
 
 -- 5.4 sk_ktm -----------------------------------------------------------------
 create table if not exists public.sk_ktm (
-  id            uuid primary key default gen_random_uuid(),
-  document_id   uuid not null unique references public.documents (id) on delete cascade,
-  nama          text,
-  tempat_lahir  text,
-  tanggal_lahir date,
-  pekerjaan     text,
-  alamat        text,
-  nik           text,
-  no_kk         text,
-  keperluan     text,
-  desil         text,
-  created_at    timestamptz not null default now(),
-  updated_at    timestamptz not null default now()
+  id                 uuid primary key default gen_random_uuid(),
+  document_id        uuid not null unique references public.documents (id) on delete cascade,
+  nama               text,
+  tempat_lahir       text,
+  tanggal_lahir      date,
+  jenis_kelamin      text,
+  kewarganegaraan    text,
+  agama              text,
+  status_perkawinan  text,
+  pekerjaan          text,
+  alamat             text,
+  nik                text,
+  no_kk              text,
+  anggota_keluarga   jsonb,
+  nomor_pengantar    text,
+  tanggal_pengantar  date,
+  pengantar_dari     text,
+  keperluan          text,
+  desil              text,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
 );
+
+-- Kolom tambahan sk_ktm (sinkron dengan surat keterangan tidak mampu sampel).
+alter table public.sk_ktm add column if not exists jenis_kelamin     text;
+alter table public.sk_ktm add column if not exists kewarganegaraan   text;
+alter table public.sk_ktm add column if not exists agama             text;
+alter table public.sk_ktm add column if not exists status_perkawinan text;
+alter table public.sk_ktm add column if not exists anggota_keluarga  jsonb;
+alter table public.sk_ktm add column if not exists nomor_pengantar   text;
+alter table public.sk_ktm add column if not exists tanggal_pengantar date;
+alter table public.sk_ktm add column if not exists pengantar_dari    text;
 
 -- 5.5 sk_na_laki -------------------------------------------------------------
 create table if not exists public.sk_na_laki (
@@ -414,8 +603,14 @@ create table if not exists public.sk_kelahiran (
   anak_ke               integer,
   nama_ayah             text,
   umur_ayah             integer,
+  agama_ayah            text,
+  pekerjaan_ayah        text,
+  alamat_ayah           text,
   nama_ibu              text,
   umur_ibu              integer,
+  agama_ibu             text,
+  pekerjaan_ibu         text,
+  alamat_ibu            text,
   alamat_rt_rw          text,
   created_at            timestamptz not null default now(),
   updated_at            timestamptz not null default now()
@@ -427,6 +622,12 @@ create table if not exists public.sk_kelahiran (
 alter table public.sk_kelahiran add column if not exists tempat_lahir text;
 alter table public.sk_kelahiran add column if not exists tanggal_lahir date;
 alter table public.sk_kelahiran add column if not exists pukul_lahir time;
+alter table public.sk_kelahiran add column if not exists agama_ayah text;
+alter table public.sk_kelahiran add column if not exists pekerjaan_ayah text;
+alter table public.sk_kelahiran add column if not exists alamat_ayah text;
+alter table public.sk_kelahiran add column if not exists agama_ibu text;
+alter table public.sk_kelahiran add column if not exists pekerjaan_ibu text;
+alter table public.sk_kelahiran add column if not exists alamat_ibu text;
 
 -- 5.14 sk_kematian -----------------------------------------------------------
 create table if not exists public.sk_kematian (
@@ -437,6 +638,8 @@ create table if not exists public.sk_kematian (
   nama_almarhum      text,
   nik                text,
   umur               integer,
+  tempat_lahir       text,
+  tanggal_lahir      date,
   jenis_kelamin      text
     constraint sk_kematian_jenis_kelamin_chk check (jenis_kelamin in ('Laki-laki', 'Perempuan')),
   tempat_meninggal   text,
@@ -447,6 +650,158 @@ create table if not exists public.sk_kematian (
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
 );
+
+-- Kolom tambahan sk_kematian (umur/tempat/tanggal lahir almarhum).
+alter table public.sk_kematian add column if not exists tempat_lahir text;
+alter table public.sk_kematian add column if not exists tanggal_lahir date;
+
+-- 5.15 sk_domisili ------------------------------------------------------------
+-- Surat Keterangan Domisili (jenis baru, sinkron dengan form sampel).
+create table if not exists public.sk_domisili (
+  id                 uuid primary key default gen_random_uuid(),
+  document_id        uuid not null unique references public.documents (id) on delete cascade,
+  nama               text,
+  nik                text,
+  tempat_lahir       text,
+  tanggal_lahir      date,
+  jenis_kelamin      text,
+  kewarganegaraan    text,
+  agama              text,
+  status_perkawinan  text,
+  pekerjaan          text,
+  alamat             text,
+  nomor_pengantar    text,
+  tanggal_pengantar  date,
+  pengantar_dari     text,
+  keperluan          text,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+-- 5.16 penduduk ---------------------------------------------------------------
+-- Master data penduduk desa. Diisi manual atau lewat import Excel/CSV.
+create table if not exists public.penduduk (
+  id                  uuid primary key default gen_random_uuid(),
+  nik                 text not null unique,
+  nama                text not null,
+  no_kk               text,
+  tempat_lahir        text,
+  tanggal_lahir       date,
+  jenis_kelamin       text,
+  agama               text,
+  status_perkawinan   text,
+  pekerjaan           text,
+  kewarganegaraan     text default 'Indonesia',
+  alamat              text,
+  rt                  text,
+  rw                  text,
+  hubungan_keluarga   text,
+  created_at          timestamptz not null default now(),
+  updated_at          timestamptz not null default now()
+);
+
+comment on table public.penduduk is
+  'Master data penduduk Desa Cibodas (NIK unik). Sumber import Excel/CSV dan input manual.';
+
+
+-- =============================================================================
+--  5.17 KOLOM TAMBAHAN FORMAT SURAT (IDEMPOTEN)
+--  Aman dijalankan ulang di database yang sudah ada.
+-- =============================================================================
+
+-- SK Domisili: keterangan domisili saat ini diisi manual.
+alter table public.sk_domisili add column if not exists ket_domisili text;
+
+-- SK Serba Guna (sesuai sampel baru).
+alter table public.sk_serbaguna add column if not exists kewarganegaraan text;
+alter table public.sk_serbaguna add column if not exists agama           text;
+alter table public.sk_serbaguna add column if not exists nomor_pengantar   text;
+alter table public.sk_serbaguna add column if not exists tanggal_pengantar date;
+alter table public.sk_serbaguna add column if not exists pengantar_dari    text;
+
+-- SK Pindah Datang & Keluar (sesuai sampel baru).
+alter table public.sk_pindah_datang add column if not exists jenis_kelamin     text;
+alter table public.sk_pindah_datang add column if not exists kewarganegaraan   text;
+alter table public.sk_pindah_datang add column if not exists agama             text;
+alter table public.sk_pindah_datang add column if not exists status_perkawinan text;
+alter table public.sk_pindah_datang add column if not exists tanggal_pindah    date;
+alter table public.sk_pindah_datang add column if not exists provinsi_tujuan   text;
+alter table public.sk_pindah_datang add column if not exists kabupaten_tujuan  text;
+alter table public.sk_pindah_datang add column if not exists kecamatan_tujuan  text;
+alter table public.sk_pindah_datang add column if not exists desa_tujuan       text;
+alter table public.sk_pindah_datang add column if not exists daftar_pengikut   text;
+alter table public.sk_pindah_datang add column if not exists nomor_pengantar   text;
+alter table public.sk_pindah_datang add column if not exists tanggal_pengantar date;
+alter table public.sk_pindah_datang add column if not exists pengantar_dari    text;
+
+alter table public.sk_pindah_keluar add column if not exists jenis_kelamin     text;
+alter table public.sk_pindah_keluar add column if not exists kewarganegaraan   text;
+alter table public.sk_pindah_keluar add column if not exists agama             text;
+alter table public.sk_pindah_keluar add column if not exists status_perkawinan text;
+alter table public.sk_pindah_keluar add column if not exists tanggal_pindah    date;
+alter table public.sk_pindah_keluar add column if not exists provinsi_tujuan   text;
+alter table public.sk_pindah_keluar add column if not exists kabupaten_tujuan  text;
+alter table public.sk_pindah_keluar add column if not exists kecamatan_tujuan  text;
+alter table public.sk_pindah_keluar add column if not exists desa_tujuan       text;
+alter table public.sk_pindah_keluar add column if not exists daftar_pengikut   text;
+alter table public.sk_pindah_keluar add column if not exists nomor_pengantar   text;
+alter table public.sk_pindah_keluar add column if not exists tanggal_pengantar date;
+alter table public.sk_pindah_keluar add column if not exists pengantar_dari    text;
+
+-- RT/RW dan pengantar RT/RW untuk jenis surat yang belum punya contoh form.
+alter table public.reg_keterangan  add column if not exists rt text;
+alter table public.reg_keterangan  add column if not exists rw text;
+alter table public.reg_keterangan  add column if not exists pengantar_dari    text;
+alter table public.reg_keterangan  add column if not exists nomor_pengantar   text;
+alter table public.reg_keterangan  add column if not exists tanggal_pengantar date;
+alter table public.sk_na_laki      add column if not exists rt text;
+alter table public.sk_na_laki      add column if not exists rw text;
+alter table public.sk_na_laki      add column if not exists pengantar_dari    text;
+alter table public.sk_na_laki      add column if not exists nomor_pengantar   text;
+alter table public.sk_na_laki      add column if not exists tanggal_pengantar date;
+alter table public.sk_na_perempuan add column if not exists rt text;
+alter table public.sk_na_perempuan add column if not exists rw text;
+alter table public.sk_na_perempuan add column if not exists pengantar_dari    text;
+alter table public.sk_na_perempuan add column if not exists nomor_pengantar   text;
+alter table public.sk_na_perempuan add column if not exists tanggal_pengantar date;
+alter table public.izin_keramaian  add column if not exists rt text;
+alter table public.izin_keramaian  add column if not exists rw text;
+alter table public.izin_keramaian  add column if not exists pengantar_dari    text;
+alter table public.izin_keramaian  add column if not exists nomor_pengantar   text;
+alter table public.izin_keramaian  add column if not exists tanggal_pengantar date;
+alter table public.legalisir_umum  add column if not exists rt text;
+alter table public.legalisir_umum  add column if not exists rw text;
+alter table public.legalisir_umum  add column if not exists pengantar_dari    text;
+alter table public.legalisir_umum  add column if not exists nomor_pengantar   text;
+alter table public.legalisir_umum  add column if not exists tanggal_pengantar date;
+alter table public.letter_c        add column if not exists rt text;
+alter table public.letter_c        add column if not exists rw text;
+alter table public.letter_c        add column if not exists pengantar_dari    text;
+alter table public.letter_c        add column if not exists nomor_pengantar   text;
+alter table public.letter_c        add column if not exists tanggal_pengantar date;
+alter table public.reg_proposal    add column if not exists rt text;
+alter table public.reg_proposal    add column if not exists rw text;
+alter table public.reg_proposal    add column if not exists pengantar_dari    text;
+alter table public.reg_proposal    add column if not exists nomor_pengantar   text;
+alter table public.reg_proposal    add column if not exists tanggal_pengantar date;
+
+-- RT/RW untuk 7 jenis surat aktif (diisi otomatis dari Data Penduduk).
+alter table public.sk_serbaguna     add column if not exists rt text;
+alter table public.sk_serbaguna     add column if not exists rw text;
+alter table public.sk_usaha         add column if not exists rt text;
+alter table public.sk_usaha         add column if not exists rw text;
+alter table public.sk_ktm           add column if not exists rt text;
+alter table public.sk_ktm           add column if not exists rw text;
+alter table public.sk_pindah_datang add column if not exists rt text;
+alter table public.sk_pindah_datang add column if not exists rw text;
+alter table public.sk_pindah_keluar add column if not exists rt text;
+alter table public.sk_pindah_keluar add column if not exists rw text;
+alter table public.sk_kelahiran     add column if not exists rt text;
+alter table public.sk_kelahiran     add column if not exists rw text;
+alter table public.sk_kematian      add column if not exists rt text;
+alter table public.sk_kematian      add column if not exists rw text;
+alter table public.sk_domisili      add column if not exists rt text;
+alter table public.sk_domisili      add column if not exists rw text;
 
 
 -- =============================================================================
@@ -550,7 +905,7 @@ declare
     'sk_na_laki', 'sk_na_perempuan',
     'sk_pindah_datang', 'sk_pindah_keluar',
     'izin_keramaian', 'legalisir_umum', 'letter_c', 'reg_proposal',
-    'sk_kelahiran', 'sk_kematian'
+    'sk_kelahiran', 'sk_kematian', 'sk_domisili', 'penduduk'
   ];
 begin
   foreach t in array v_tables loop
@@ -591,7 +946,7 @@ declare
     'sk_na_laki', 'sk_na_perempuan',
     'sk_pindah_datang', 'sk_pindah_keluar',
     'izin_keramaian', 'legalisir_umum', 'letter_c', 'reg_proposal',
-    'sk_kelahiran', 'sk_kematian',
+    'sk_kelahiran', 'sk_kematian', 'sk_domisili', 'penduduk',
     'documents', 'document_logs'
   ];
 begin
@@ -680,8 +1035,9 @@ create policy profiles_admin_all on public.profiles
 insert into public.document_types (code, name, description) values
   ('reg_keterangan',    'Reg. Keterangan',      'Surat keterangan umum'),
   ('sk_serbaguna',      'SK Serba Guna',        'Surat keterangan serba guna'),
-  ('sk_usaha',          'SK Usaha',             'Surat keterangan usaha'),
-  ('sk_ktm',            'SK KTM',               'Surat keterangan tidak mampu'),
+  ('sk_usaha',          'Surat Keterangan Usaha', 'Surat keterangan usaha (sinkron dengan form sampel)'),
+  ('sk_ktm',            'Surat Keterangan Tidak Mampu', 'Surat keterangan tidak mampu (sinkron dengan form sampel)'),
+  ('sk_domisili',       'Surat Keterangan Domisili', 'Surat keterangan domisili (sinkron dengan form sampel)'),
   ('sk_na_laki',        'SK NA — Laki-laki',    'Surat keterangan nikah, pemohon laki-laki'),
   ('sk_na_perempuan',   'SK NA — Perempuan',    'Surat keterangan nikah, pemohon perempuan'),
   ('sk_pindah_datang',  'SK Pindah — Datang',   'Surat keterangan pindah masuk'),
@@ -690,8 +1046,8 @@ insert into public.document_types (code, name, description) values
   ('legalisir_umum',    'Legalisir Umum',       'Legalisir dokumen'),
   ('letter_c',          'Letter C',             'Surat keterangan Letter C'),
   ('reg_proposal',      'Reg. Proposal',        'Registrasi proposal/pengajuan'),
-  ('sk_kelahiran',      'Surat Kelahiran',      'Formulir untuk mencatat data kelahiran anak dan identitas kedua orang tua'),
-  ('sk_kematian',       'Surat Kematian',       'Formulir untuk mencatat data kematian seseorang, tanggal pencatatan, penyebab kematian, dan identitas pelapor')
+  ('sk_kelahiran',      'Surat Keterangan Kelahiran', 'Formulir data kelahiran anak dan identitas kedua orang tua (sinkron dengan form sampel)'),
+  ('sk_kematian',       'Surat Keterangan Kematian',  'Formulir data kematian seseorang, tanggal pencatatan, penyebab kematian, dan identitas pelapor (sinkron dengan form sampel)')
 on conflict (code) do update
   set name        = excluded.name,
       description = excluded.description;

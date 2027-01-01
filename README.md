@@ -20,10 +20,20 @@ atau saat petugas perlu mencarinya.
 Modul ini mencatat surat baru dan memantau prosesnya.
 
 - Formulir pendaftaran per jenis surat, masing-masing dengan kolom isian sendiri.
+- 5 kategori surat pelayanan utama sesuai form sampel: **Kematian, Domisili,
+  Kelahiran, Tidak Mampu, dan Usaha**.
+- **Cetak surat** A4 dengan kop Desa Cibodas (tombol "Cetak Surat" di detail dan
+  daftar surat, atau `/modul-a/registrasi/data/[id]/cetak`).
+- **Master data penduduk** (`/modul-a/master/penduduk`): tambah/edit/hapus warga
+  dan **import data penduduk** dari Excel (.xlsx) atau CSV (NIK unik sebagai kunci).
 - Nomor register otomatis dan data pemohon (nama, NIK, alamat).
 - Kelengkapan berkas dan verifikasi surat oleh staf.
 - Daftar surat, pencarian, dan edit data.
 - Rekap jumlah surat per jenis dan per status registrasi.
+
+> Setelah menarik perubahan ini, jalankan ulang `supabase/schema.sql` di Supabase
+> Dashboard → SQL Editor (idempoten/aman diulang). File itu menambahkan tabel
+> `sk_domisili`, `penduduk`, kolom baru pada 4 tabel surat, dan seed jenis surat.
 
 Surat yang sudah terverifikasi masuk antrean Modul B.
 

@@ -4,7 +4,151 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { catatAktivitas } from '@/lib/log-aktivitas'
-import { getSkType } from '@/lib/sk-types'
+import { formatNomorSurat, getSkType } from '@/lib/sk-types'
+
+type PayloadRegistrasi = {
+  code: string
+  header: Record<string, string | null>
+  detail: Record<string, string | number | null>
+}
+
+type HasilSimpan =
+  | { ok: true; id: string; nomor: string }
+  | { ok: false; error: string }
+
+/** Ambil tahun dari tanggal (YYYY-MM-DD); bila kosong pakai tahun berjalan. */
+function tahunDariTanggal(tanggal?: string | null): number {
+  const cocok = tanggal?.match(/^(\d{4})/)
+  return cocok ? Number(cocok[1]) : new Date().getFullYear()
+}
+
+/** Pratinjau nomor surat berikutnya untuk form (tidak menaikkan nomor urut). */
+export async function pratinjauNomorSurat(
+  code: string,
+  tanggal?: string
+): Promise<{ ok: boolean; nomor?: string; error?: string }> {
+  const config = getSkType(code)
+  if (!config) return { ok: false, error: 'Jenis surat tidak dikenal.' }
+
+  const supabase = await createClient()
+  const { data: docType, error: docTypeError } = await supabase
+    .from('document_types')
+    .select('id')
+    .eq('code', code)
+    .maybeSingle()
+
+  if (docTypeError || !docType) {
+    return { ok: false, error: `Jenis surat "${code}" belum ada di master document_types.` }
+  }
+
+  const tahun = tahunDariTanggal(tanggal)
+  const { data: terakhir, error } = await supabase
+    .from('documents')
+    .select('nomor_urut_global')
+    .eq('tahun', tahun)
+    .not('nomor_urut_global', 'is', null)
+    .order('nomor_urut_global', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) {
+    if (error.code === '42703' || error.code === 'PGRST204') {
+      return {
+        ok: false,
+        error: 'Kolom nomor surat otomatis belum ada di database. Jalankan ulang supabase/schema.sql di Supabase.',
+      }
+    }
+    return { ok: false, error: error.message }
+  }
+
+  const urut = ((terakhir?.nomor_urut_global as number | null) ?? 0) + 1
+  return { ok: true, nomor: formatNomorSurat(config.kodeKlasifikasi, urut, config.kodeUnit) }
+}
+
+/**
+ * Simpan surat baru melalui satu fungsi database (transaksi + FOR UPDATE).
+ * Nomor surat dibuat di database, bukan dari isian form, sehingga tidak bisa
+ * diubah manual dan tidak bentrok walau dua admin menyimpan bersamaan.
+ */
+export async function simpanRegistrasiSurat(payload: PayloadRegistrasi): Promise<HasilSimpan> {
+  const config = getSkType(payload.code)
+  if (!config) return { ok: false, error: `Jenis surat tidak dikenal: ${payload.code}` }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { ok: false, error: 'Sesi berakhir. Silakan login kembali.' }
+
+  const { data: docType, error: docTypeError } = await supabase
+    .from('document_types')
+    .select('id')
+    .eq('code', payload.code)
+    .single()
+
+  if (docTypeError || !docType) {
+    return {
+      ok: false,
+      error: `Jenis surat "${payload.code}" tidak ditemukan di tabel document_types.`,
+    }
+  }
+
+  const tanggal =
+    payload.header.tanggal && /^\d{4}-\d{2}-\d{2}/.test(payload.header.tanggal)
+      ? payload.header.tanggal
+      : new Date().toISOString().slice(0, 10)
+
+  const header = {
+    penandatangan_jabatan: payload.header.penandatangan_jabatan ?? null,
+    penandatangan_nama: payload.header.penandatangan_nama ?? null,
+    penandatangan_nipd: payload.header.penandatangan_nipd ?? null,
+  }
+
+  const { data: hasil, error } = await supabase.rpc('simpan_dokumen_surat', {
+    p_document_type_id: docType.id,
+    p_kode_klasifikasi: config.kodeKlasifikasi,
+    p_kode_unit: config.kodeUnit,
+    p_tanggal: tanggal,
+    p_detail_table: config.detailTable,
+    p_header: header,
+    p_detail: payload.detail,
+    p_created_by: user.id,
+  })
+
+  if (error) {
+    if (error.code === '42883' || error.code === 'PGRST202') {
+      return {
+        ok: false,
+        error:
+          'Fungsi nomor surat otomatis belum ada di database. Jalankan ulang supabase/schema.sql di Supabase.',
+      }
+    }
+    if (error.code === '23505') {
+      return {
+        ok: false,
+        error: 'Nomor surat sudah dipakai pada tahun yang sama. Silakan simpan ulang.',
+      }
+    }
+    return { ok: false, error: error.message }
+  }
+
+  const baris = (Array.isArray(hasil) ? hasil[0] : hasil) as
+    | { dokumen_id: string; nomor: string; urut: number; tahun_dokumen: number }
+    | null
+
+  if (!baris) return { ok: false, error: 'Gagal membuat nomor surat.' }
+
+  await catatAktivitas({
+    documentId: baris.dokumen_id,
+    userId: user.id,
+    aksi: 'tambah',
+    deskripsi: `${user.email ?? 'Seseorang'} meregistrasi ${config.label} (${baris.nomor})`,
+  })
+
+  revalidatePath('/modul-a/registrasi/data')
+  revalidatePath('/modul-a')
+  return { ok: true, id: baris.dokumen_id, nomor: baris.nomor }
+}
 
 function splitFormData(formData: FormData) {
   const code = formData.get('kode_jenis') as string
@@ -30,57 +174,13 @@ function splitFormData(formData: FormData) {
 }
 
 export async function registrasiSurat(formData: FormData) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const { code, header, detail } = splitFormData(formData)
+  const hasil = await simpanRegistrasiSurat({ code, header, detail })
 
-  const { code, config, header, detail } = splitFormData(formData)
-
-  const { data: docType, error: docTypeError } = await supabase
-    .from('document_types')
-    .select('id')
-    .eq('code', code)
-    .single()
-
-  if (docTypeError || !docType) {
-    redirect(
-      `/modul-a/registrasi/baru?message=${encodeURIComponent(`Jenis surat "${code}" tidak ditemukan di tabel document_types. Cek lagi kolom "code"-nya dengan tim Modul B.`)}`
-    )
+  if (!hasil.ok) {
+    redirect(`/modul-a/registrasi/baru?message=${encodeURIComponent(hasil.error)}`)
   }
 
-  const { data: doc, error: docError } = await supabase
-    .from('documents')
-    .insert({ ...header, document_type_id: docType.id, created_by: user?.id ?? null })
-    .select('id, nomor_register')
-    .single()
-
-  if (docError || !doc) {
-    redirect(
-      `/modul-a/registrasi/baru?message=${encodeURIComponent(docError?.message ?? 'Gagal menyimpan')}`
-    )
-  }
-
-  const { error: detailError } = await supabase
-    .from(config.detailTable)
-    .insert({ ...detail, document_id: doc.id })
-
-  if (detailError) {
-    await supabase.from('documents').delete().eq('id', doc.id)
-    redirect(
-      `/modul-a/registrasi/baru?message=${encodeURIComponent(detailError.message)}`
-    )
-  }
-
-  await catatAktivitas({
-    documentId: doc.id,
-    userId: user?.id ?? null,
-    aksi: 'tambah',
-    deskripsi: `${user?.email ?? 'Seseorang'} meregistrasi ${config.label} (${doc.nomor_register ?? '-'})`,
-  })
-
-  revalidatePath('/modul-a/registrasi/data')
-  revalidatePath('/modul-a')
   redirect('/modul-a/registrasi/data')
 }
 
@@ -91,10 +191,14 @@ export async function updateDokumen(id: string, formData: FormData) {
   } = await supabase.auth.getUser()
 
   const { config, header, detail } = splitFormData(formData)
+  // Nomor surat dibuat otomatis dan tidak boleh diubah dari form edit.
+  const headerAman = { ...header }
+  delete headerAman.nomor
+  delete headerAman.nomor_register
 
   const { error } = await supabase
     .from('documents')
-    .update({ ...header, updated_at: new Date().toISOString() })
+    .update({ ...headerAman, updated_at: new Date().toISOString() })
     .eq('id', id)
 
   if (error) {

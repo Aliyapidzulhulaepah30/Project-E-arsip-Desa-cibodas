@@ -11,7 +11,12 @@ export type DocumentRow = {
   document_type_id: number
   nomor: string | null
   nomor_register: string | null
+  nomor_urut_global: number | null
+  tahun: number | null
   tanggal: string | null
+  penandatangan_jabatan?: string | null
+  penandatangan_nama?: string | null
+  penandatangan_nipd?: string | null
   status: ArchiveStatus
   registration_status: RegistrationStatus
   lokasi_id: string | null
@@ -68,4 +73,26 @@ export type DocumentFile = {
   is_primary: boolean
   uploaded_by: string | null
   created_at: string
+}
+
+// --- Master data penduduk (Modul A) -----------------------------------------
+
+export type Penduduk = {
+  id: string
+  nik: string
+  nama: string
+  no_kk: string | null
+  tempat_lahir: string | null
+  tanggal_lahir: string | null
+  jenis_kelamin: string | null
+  agama: string | null
+  status_perkawinan: string | null
+  pekerjaan: string | null
+  kewarganegaraan: string | null
+  alamat: string | null
+  rt: string | null
+  rw: string | null
+  hubungan_keluarga: string | null
+  created_at: string
+  updated_at: string
 }

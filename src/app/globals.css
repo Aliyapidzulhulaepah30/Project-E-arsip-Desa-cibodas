@@ -66,3 +66,31 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+
+/* =========================================================
+   CETAK SURAT (A4)
+   ========================================================= */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .tanpa-cetak {
+    display: none !important;
+  }
+
+  .surat-cetak {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

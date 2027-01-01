@@ -1,11 +1,14 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { getSkType, type SkTypeConfig, type FieldConfig } from '@/lib/sk-types'
 import { namaHari, jamSekarang } from '@/lib/tanggal-hari'
+import { cariPendudukByNama, isFieldNama, isianDariPenduduk, type PendudukCocok } from '@/lib/cari-penduduk'
+import { PETA_KOLOM_PENDUDUK } from '@/lib/penduduk-kolom'
+import { alamatLengkap } from '@/lib/surat-format'
 import { useFeedback } from '@/components/ui/Feedback'
 import {
   ArrowLeft,
@@ -29,6 +32,9 @@ interface DokumenInduk {
   nomor_register: string | null
   nomor: string | null
   tanggal: string | null
+  penandatangan_jabatan?: string | null
+  penandatangan_nama: string | null
+  penandatangan_nipd: string | null
   registration_status: string
   document_types: { name: string; code: string } | null
 }
@@ -169,7 +175,7 @@ function FieldInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required={field.required}
-          placeholder={`Masukkan ${field.label.toLowerCase()}...`}
+          placeholder={field.placeholder ?? `Masukkan ${field.label.toLowerCase()}...`}
           className={`${inputClass} h-auto resize-y py-2.5 leading-relaxed`}
         />
       ) : field.type === 'select' ? (
@@ -193,16 +199,18 @@ function FieldInput({
           type={field.type || 'text'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          required={field.required}
-          readOnly={field.auto === 'hari'}
+          required={field.name === 'nomor' ? false : field.required}
+          readOnly={field.auto === 'hari' || field.name === 'nomor'}
           placeholder={
-            field.auto === 'hari'
-              ? 'Terisi otomatis dari tanggal lahir'
-              : `Masukkan ${field.label.toLowerCase()}...`
+            field.name === 'nomor'
+              ? 'Nomor dibuat otomatis oleh sistem'
+              : field.auto === 'hari'
+                ? 'Terisi otomatis dari tanggal'
+                : field.placeholder ?? `Masukkan ${field.label.toLowerCase()}...`
           }
           className={
-            field.auto === 'hari'
-              ? `${inputClass} cursor-not-allowed bg-slate-100 text-slate-600 focus:border-slate-200 focus:ring-0`
+            field.auto === 'hari' || field.name === 'nomor'
+              ? `${inputClass} cursor-not-allowed bg-slate-100 font-mono text-slate-600 focus:border-slate-200 focus:ring-0`
               : inputClass
           }
         />
@@ -233,6 +241,8 @@ export default function EditSuratPage() {
   const [skConfig, setSkConfig] = useState<SkTypeConfig | undefined>(undefined)
   // Kolom yang benar-benar ada di baris tabel detail (null bila baris tidak ada)
   const [kolomDetail, setKolomDetail] = useState<string[] | null>(null)
+  // Kolom yang benar-benar ada di tabel documents (untuk cek kolom baru)
+  const [kolomHeader, setKolomHeader] = useState<string[] | null>(null)
 
   // State formulir: semua field (header + detail) disimpan per nama kolom
   const [values, setValues] = useState<Record<string, string>>({})
@@ -240,20 +250,77 @@ export default function EditSuratPage() {
   // Salinan nilai awal (saat dimuat) untuk membuat catatan perubahan
   const [awal, setAwal] = useState<{ values: Record<string, string>; status: string } | null>(null)
 
-  const setNilai = (nama: string, nilai: string) =>
+  const timerCariPenduduk = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Nomor urut pencarian: hasil yang sudah usang (dari ketikan lama) dibuang.
+  const urutanCariPenduduk = useRef(0)
+  // Daftar kandidat bila ada nama penduduk yang sama (NIK berbeda)
+  const [pilihanPenduduk, setPilihanPenduduk] = useState<PendudukCocok[] | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerCariPenduduk.current) clearTimeout(timerCariPenduduk.current)
+      urutanCariPenduduk.current++
+    }
+  }, [])
+
+  const setNilai = (nama: string, nilai: string) => {
+    // Isi otomatis NIK & No. KK dari Data Penduduk saat nama warga diketik.
+    if (isFieldNama(nama)) {
+      if (timerCariPenduduk.current) clearTimeout(timerCariPenduduk.current)
+      setPilihanPenduduk(null)
+      const fields = skConfig?.fields ?? []
+      const urutan = ++urutanCariPenduduk.current
+      const teksDicari = nilai
+      timerCariPenduduk.current = setTimeout(async () => {
+        const daftar = await cariPendudukByNama(teksDicari)
+        // Abaikan hasil lama bila nama sudah berubah lagi.
+        if (urutan !== urutanCariPenduduk.current) return
+        if (daftar.length === 0) return
+        if (daftar.length === 1) {
+          const isian = isianDariPenduduk(fields, daftar[0])
+          setValues((prev) => ({ ...prev, ...isian }))
+          return
+        }
+        // Nama kembar: jangan pakai NIK warga pertama. Kosongkan isian
+        // penduduk yang mungkin sudah terisi, lalu minta pilih yang sesuai.
+        setValues((prev) => {
+          const next = { ...prev }
+          for (const f of fields) {
+            if (f.name === nama) continue
+            if (f.name in PETA_KOLOM_PENDUDUK) next[f.name] = ''
+          }
+          return next
+        })
+        setPilihanPenduduk(daftar)
+      }, 450)
+    }
+
     setValues((prev) => {
       const next = { ...prev, [nama]: nilai }
-      // Isian otomatis: hari lahir dihitung dari tanggal lahir, pukul diisi jam sekarang bila kosong
-      if (nama === 'tanggal_lahir') {
-        if (skConfig?.fields.some((f) => f.auto === 'hari')) {
-          next.hari_lahir = namaHari(nilai)
+      // Isian otomatis: hari lahir / hari kematian dihitung dari tanggalnya,
+      // pukul lahir diisi jam sekarang bila kosong.
+      const petaHari: [string, string][] = [
+        ['tanggal_lahir', 'hari_lahir'],
+        ['tanggal_kematian', 'hari_kematian'],
+      ]
+      for (const [sumber, tujuan] of petaHari) {
+        if (
+          nama === sumber &&
+          skConfig?.fields.some((f) => f.name === tujuan && f.auto === 'hari')
+        ) {
+          next[tujuan] = namaHari(nilai)
         }
-        if (skConfig?.fields.some((f) => f.auto === 'pukul') && !next.pukul_lahir) {
-          next.pukul_lahir = jamSekarang()
-        }
+      }
+      if (
+        nama === 'tanggal_lahir' &&
+        skConfig?.fields.some((f) => f.auto === 'pukul') &&
+        !next.pukul_lahir
+      ) {
+        next.pukul_lahir = jamSekarang()
       }
       return next
     })
+  }
 
   // FUNGSI UTAMA PENARIKAN DATA LANGSUNG DI DALAM USEEFFECT (BEBAS ERROR REACT HOOKS)
   useEffect(() => {
@@ -265,12 +332,10 @@ export default function EditSuratPage() {
         const { data: docData, error } = await denganBatasWaktu(
           supabase
             .from('documents')
+            // select('*') supaya form tetap bisa dibuka walau kolom baru
+            // (penanda tangan) belum ditambahkan ke database.
             .select(`
-              id,
-              nomor_register,
-              nomor,
-              tanggal,
-              registration_status,
+              *,
               document_types (
                 name,
                 code
@@ -328,6 +393,7 @@ export default function EditSuratPage() {
           setNoSurat(doc.nomor ?? doc.nomor_register ?? '')
           setNamaJenis(doc.document_types?.name ?? '')
           setSkConfig(cfg)
+          setKolomHeader(Object.keys(doc as unknown as Record<string, unknown>))
           setKolomDetail(detail ? Object.keys(detail) : null)
           setValues(nilaiAwal)
           setStatus(normalisasiStatus(doc.registration_status || 'lengkap'))
@@ -379,14 +445,27 @@ export default function EditSuratPage() {
         return teks
       }
 
-      // 1. Kolom milik tabel induk `documents` (nomor, tanggal) + status
+      // 1. Kolom milik tabel induk `documents` (nomor, tanggal, penanda tangan) + status
       const payloadHeader: Record<string, string | number | null> = {}
       for (const f of skConfig?.fields ?? []) {
-        if (f.table === 'header') payloadHeader[f.name] = keNilai(f)
+        if (f.table !== 'header') continue
+        // Nomor surat dibuat otomatis dan tidak boleh diubah dari form edit.
+        if (f.name === 'nomor' || f.name === 'nomor_register') continue
+        const teks = values[f.name] ?? ''
+        // Kolom baru yang belum ada di database: jangan kirim (gagal), beri tahu pengguna
+        if (kolomHeader && !kolomHeader.includes(f.name)) {
+          if (teks !== '') {
+            toast(
+              'error',
+              'Kolom database belum tersedia',
+              `Kolom "${f.label}" belum ada di tabel documents. Jalankan ulang supabase/schema.sql di Supabase, lalu coba lagi.`
+            )
+            return
+          }
+          continue
+        }
+        payloadHeader[f.name] = keNilai(f)
       }
-      // Samakan kolom warisan nomor_register dengan No. Surat (dipakai Modul B)
-      if ('nomor' in payloadHeader) payloadHeader.nomor_register = payloadHeader.nomor
-
       const { error } = await supabase
         .from('documents')
         .update({
@@ -644,7 +723,7 @@ export default function EditSuratPage() {
               <SectionHeading
                 icon={FileText}
                 title="Data Registrasi"
-                description="Nomor surat dan tanggal."
+                description="Nomor surat, tanggal, dan penanda tangan."
               />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {fieldHeader.map((f) => (
@@ -666,6 +745,37 @@ export default function EditSuratPage() {
               title="Rincian Isian Formulir"
               description="Seluruh isian surat ini. Periksa dan perbaiki bagian yang keliru."
             />
+
+            {pilihanPenduduk && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">
+                <p className="mb-2 font-semibold text-amber-800">
+                  Ada {pilihanPenduduk.length} warga dengan nama sama. Pilih yang sesuai:
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {pilihanPenduduk.map((w) => (
+                    <button
+                      key={w.nik}
+                      type="button"
+                      onClick={() => {
+                        const fields = skConfig?.fields ?? []
+                        setValues((prev) => ({ ...prev, ...isianDariPenduduk(fields, w) }))
+                        setPilihanPenduduk(null)
+                      }}
+                      className="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-left text-slate-700 hover:border-amber-500 hover:bg-amber-100"
+                    >
+                      <span className="font-semibold">{w.nama}</span>
+                      <span className="mx-1.5 text-slate-400">•</span>
+                      <span className="font-mono">NIK {w.nik}</span>
+                      {w.alamat && (
+                        <span className="ml-1.5 text-slate-500">
+                          ({alamatLengkap(w.alamat, w.rt, w.rw)})
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {kolomDetail && fieldDetail.length > 0 ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
