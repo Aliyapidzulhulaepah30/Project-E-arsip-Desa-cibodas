@@ -16,10 +16,11 @@ type HasilSimpan =
   | { ok: true; id: string; nomor: string }
   | { ok: false; error: string }
 
-/** Ambil tahun dari tanggal (YYYY-MM-DD); bila kosong pakai tahun berjalan. */
-function tahunDariTanggal(tanggal?: string | null): number {
-  const cocok = tanggal?.match(/^(\d{4})/)
-  return cocok ? Number(cocok[1]) : new Date().getFullYear()
+/** Ambil angka urut dari nomor lama, mis. "474.3 / 007 / Kesra" -> 7. */
+function angkaUrutNomor(nilai: unknown): number {
+  if (nilai === null || nilai === undefined) return 0
+  const cocok = /\/\s*(\d+)\s*\//.exec(String(nilai))
+  return cocok ? Number(cocok[1]) : 0
 }
 
 /** Pratinjau nomor surat berikutnya untuk form (tidak menaikkan nomor urut). */
@@ -41,27 +42,48 @@ export async function pratinjauNomorSurat(
     return { ok: false, error: `Jenis surat "${code}" belum ada di master document_types.` }
   }
 
-  const tahun = tahunDariTanggal(tanggal)
-  const { data: terakhir, error } = await supabase
-    .from('documents')
-    .select('nomor_urut_global')
-    .eq('tahun', tahun)
-    .not('nomor_urut_global', 'is', null)
-    .order('nomor_urut_global', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  // Sama dengan fungsi database: nomor berikutnya lanjut dari nomor terakhir
+  // (termasuk nomor lama yang ditulis manual) atau jumlah antrean surat.
+  // Tidak reset ke 001 tiap ganti tahun.
+  void tanggal
+  let terakhir = 0
+  let total = 0
+  const UKURAN = 1000
+  for (let mulai = 0; ; mulai += UKURAN) {
+    const { data, error } = await supabase
+      .from('documents')
+      .select('nomor, nomor_register, nomor_urut_global')
+      .order('id', { ascending: true })
+      .range(mulai, mulai + UKURAN - 1)
 
-  if (error) {
-    if (error.code === '42703' || error.code === 'PGRST204') {
-      return {
-        ok: false,
-        error: 'Kolom nomor surat otomatis belum ada di database. Jalankan ulang supabase/schema.sql di Supabase.',
+    if (error) {
+      if (error.code === '42703' || error.code === 'PGRST204') {
+        return {
+          ok: false,
+          error: 'Kolom nomor surat otomatis belum ada di database. Jalankan ulang supabase/schema.sql di Supabase.',
+        }
       }
+      return { ok: false, error: error.message }
     }
-    return { ok: false, error: error.message }
+
+    const baris = (data ?? []) as {
+      nomor: string | null
+      nomor_register: string | null
+      nomor_urut_global: number | null
+    }[]
+    for (const row of baris) {
+      total += 1
+      terakhir = Math.max(
+        terakhir,
+        Number(row.nomor_urut_global ?? 0) || 0,
+        angkaUrutNomor(row.nomor),
+        angkaUrutNomor(row.nomor_register)
+      )
+    }
+    if (baris.length < UKURAN) break
   }
 
-  const urut = ((terakhir?.nomor_urut_global as number | null) ?? 0) + 1
+  const urut = Math.max(terakhir, total) + 1
   return { ok: true, nomor: formatNomorSurat(config.kodeKlasifikasi, urut, config.kodeUnit) }
 }
 

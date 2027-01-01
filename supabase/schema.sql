@@ -201,21 +201,35 @@ comment on column public.documents.qr_code             is 'Modul B — kode QR a
 --    Kesra  : Kematian (474.3), Kelahiran (474.1), Tidak Mampu (445)
 --    Ekbang : Usaha (517)
 --  Contoh: 474.4 / 001 / Pem, 474.3 / 002 / Kesra, 517 / 003 / Ekbang
---  Nomor urut global untuk semua jenis surat, reset ke 001 tiap ganti tahun.
+--  Nomor urut global untuk semua jenis surat, lanjut terus dari nomor
+--  terakhir yang sudah dipakai (tidak mulai lagi dari 001).
 -- =============================================================================
 alter table public.documents
   add column if not exists nomor_urut_global integer,
   add column if not exists tahun integer;
 
 comment on column public.documents.nomor_urut_global is
-  'Modul A — nomor urut global surat pada tahun berjalan (reset tiap tahun).';
+  'Modul A — nomor urut global surat (lanjut terus, tidak reset tiap tahun).';
 comment on column public.documents.tahun is
-  'Modul A — tahun nomor surat (YYYY) untuk reset tahunan dan rekap.';
+  'Modul A — tahun nomor surat (YYYY) untuk rekap.';
 
--- Satu nomor surat hanya boleh dipakai sekali dalam tahun yang sama, tetapi
--- nomor 001 tetap aman dipakai lagi di tahun berikutnya.
+-- Satu nomor surat hanya boleh dipakai sekali.
 create unique index if not exists documents_nomor_tahun_unique
   on public.documents (nomor, tahun);
+
+-- Blokir nomor surat ganda di semua tahun, hanya bila data lama tidak punya
+-- duplikat (supaya file schema tetap aman dijalankan di database yang ada).
+do $$
+begin
+  if not exists (
+    select 1 from public.documents
+    where nomor is not null
+    group by nomor
+    having count(*) > 1
+  ) then
+    execute 'create unique index if not exists documents_nomor_unique on public.documents (nomor)';
+  end if;
+end $$;
 
 -- Baris penghitung per tahun dikunci FOR UPDATE saat nomor dibuat, supaya dua
 -- admin yang menyimpan bersamaan tidak mendapat nomor yang sama.
@@ -228,11 +242,12 @@ alter table public.nomor_surat_counter enable row level security;
 revoke all on table public.nomor_surat_counter from anon, authenticated;
 
 -- Simpan surat baru sekaligus buat nomornya dalam satu transaksi:
---   1. kunci baris penghitung tahun berjalan (FOR UPDATE)
---   2. hitung ulang nomor urut terakhir langsung dari tabel documents
---   3. susun nomor surat lalu simpan dokumen + tabel detailnya
--- Jika dua admin menyimpan bersamaan, simpanan kedua menunggu kunci dilepas
--- lalu membaca nomor urut terbaru sehingga nomornya tidak mungkin sama.
+--   1. kunci nomor surat agar dua admin tidak dapat nomor yang sama
+--   2. cari nomor urut terakhir dari semua surat, termasuk data lama yang
+--      nomornya ditulis manual dan belum punya nomor_urut_global
+--   3. nomor berikutnya = nomor terakhir + 1 (atau jumlah antrean + 1)
+--   4. susun nomor surat lalu simpan dokumen + tabel detailnya
+-- Nomor TIDAK reset ke 001 tiap ganti tahun.
 -- Buang versi lama (tanpa p_kode_unit) supaya tidak ada overload ganda.
 drop function if exists public.simpan_dokumen_surat(bigint, text, date, text, jsonb, jsonb, uuid);
 
@@ -270,25 +285,27 @@ begin
     raise exception 'Jenis surat atau tabel detail tidak dikenali';
   end if;
 
-  -- Buat baris penghitung bila belum ada, lalu kunci barisnya sampai
-  -- transaksi selesai. Semua admin dalam tahun yang sama antre di sini.
-  insert into public.nomor_surat_counter (tahun, last_number)
-  values (v_tahun, 0)
-  on conflict (tahun) do nothing;
+  -- Semua admin antre di satu kunci global sampai transaksi selesai.
+  perform pg_advisory_xact_lock(hashtext('simpan_dokumen_surat_nomor'));
 
-  perform 1 from public.nomor_surat_counter
-  where tahun = v_tahun
-  for update;
-
-  -- Hitung ulang nomor urut terakhir langsung dari tabel documents.
-  select coalesce(max(d.nomor_urut_global), 0) + 1
+  -- Nomor urut terakhir = yang terbesar dari:
+  --   - kolom nomor_urut_global (surat otomatis),
+  --   - angka tengah pada nomor lama yang ditulis manual, mis. "474.3 / 007 / Kesra",
+  --   - jumlah seluruh antrean surat.
+  -- Jadi nomor lanjut dari nomor terakhir dan tidak mulai lagi dari 001.
+  select greatest(
+    coalesce(max(d.nomor_urut_global), 0),
+    coalesce(max(substring(d.nomor from '/\s*([0-9]+)\s*/')::integer), 0),
+    coalesce(max(substring(d.nomor_register from '/\s*([0-9]+)\s*/')::integer), 0),
+    count(*)
+  ) + 1
     into v_urut
-  from public.documents d
-  where d.tahun = v_tahun;
+  from public.documents d;
 
-  update public.nomor_surat_counter
-     set last_number = v_urut
-   where tahun = v_tahun;
+  insert into public.nomor_surat_counter (tahun, last_number)
+  values (v_tahun, v_urut)
+  on conflict (tahun) do update
+    set last_number = greatest(public.nomor_surat_counter.last_number, excluded.last_number);
 
   v_nomor := p_kode_klasifikasi || ' / ' ||
     case when v_urut < 1000 then lpad(v_urut::text, 3, '0') else v_urut::text end ||
